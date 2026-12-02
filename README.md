@@ -41,10 +41,10 @@
 
 Modern hyperscale data centers consume tens of megawatts (MW) of continuous power. High-density compute clusters (AI GPUs, blade servers) and cooling infrastructures (CRAC chillers, water loops) interact in a complex thermodynamic and electrical balance. Sudden demand surges, chiller failures, or ambient heatwaves can degrade Power Usage Effectiveness (PUE) and risk substation trip lockouts.
 
-**SmartDC-Energy** models the 34.5 kV utility substation profile of a 15 MW facility (**Iowa Hyperscale DC-01**, baseline anchor **9,707.7 kWh**), delivering sub-second supervisory intelligence to optimize energy dispatch, prevent electrical trips, and ensure ASHRAE compliance.
+**SmartDC-Energy** models a 34.5 kV utility substation profile for a 15 MW hyperscale datacenter (default baseline anchor **9,707.7 kWh**), binding dynamically to the operator's selected facility at login and delivering sub-second supervisory intelligence to optimize energy dispatch, prevent electrical trips, and ensure ASHRAE compliance.
 
 > [!NOTE]
-> This platform operates on a **synthetic dataset** (see [Dataset & Data Pipeline](#-dataset--data-pipeline)) and replays pre-computed test data to simulate a live telemetry stream. It is designed as an academic capstone demonstrating end-to-end ML-integrated system design — not a production facility controller.
+> This platform currently uses a **validated sensor replay adapter** backed by a synthetic 3-year dataset (see [Dataset & Data Pipeline](#-dataset--data-pipeline)) to stream real-time telemetry into the ML inference engine. Swapping the replay adapter (`ml-service/simulation_engine.py`) for a live BMS/Modbus/OPC-UA feed connects the software directly to a physical facility.
 
 ---
 
@@ -102,7 +102,7 @@ flowchart TD
 | Layer | Technologies | Role |
 | :--- | :--- | :--- |
 | **Frontend** | React 18, Vite 5, Tailwind CSS, Recharts | Dark-industrial SCADA HMI with real-time SVG arc meters, trend visualizers, and ISA-18.2 gauges. |
-| **Backend Gateway** | Node.js 20, Express 4, Winston, Helmet | Layered API gateway with controllers, input validation, rate limiting (100 req/15 min), and MongoDB audit logging. |
+| **Backend Gateway** | Node.js 20, Express 4, Winston, Helmet | Layered API gateway with controllers, input validation, rate limiting (1,000 req/15 min for API, 120 req/15 min for manual inference), and MongoDB audit logging. |
 | **ML Microservice** | Python 3.10+, FastAPI, Uvicorn, Pydantic v2 | In-memory inference engine serving dual predictions (forecast + anomaly) and a chronological test replay stream. |
 | **ML Pipeline** | Scikit-learn, XGBoost, LightGBM, Pandas, NumPy | 8 Jupyter notebooks (`01_data_cleaning` → `08_integration`) for data cleaning, feature engineering, and model training. |
 | **Database** | MongoDB 6.0, Mongoose 8 | Non-blocking audit trail for simulation telemetry logs and what-if analysis query history. |
@@ -114,22 +114,22 @@ flowchart TD
 
 ### Features
 
-1. **Real-Time SCADA Operations**: Continuous 3-second telemetry polling displaying electricity consumed, ML demand forecast, IT vs. cooling allocation, and live PUE.
-2. **Interactive Equipment Domains**: Dynamic inspection of primary consumers — IT Equipment (~78%), Cooling Systems (~18.5%), and Power Distribution (~3.5%).
-3. **Multi-Mode Telemetry Curves**: High-resolution area and bar charts tracking demand vs. forecast, residual error margins, and anomaly trip risk probabilities.
+1. **Real-Time SCADA Operations**: 35-frame initial window bootstrap (`/api/live/bootstrap`) followed by continuous 3-second telemetry polling, displaying electricity consumed, ML demand forecast, IT vs. cooling allocation, and live PUE.
+2. **Interactive Equipment Domains**: Click-to-isolate load breakdown via `LoadBreakdownCard` — IT Equipment (~78%), Cooling Systems (~18.5%), and Power Distribution (~3.5%) — dynamically filtering the forecasting charts and tooltips.
+3. **Multi-Mode Telemetry Curves**: High-resolution area and bar charts with `15 Frames`, `30 Frames`, and `All` window switching, tracking demand vs. forecast, residual error margins, and anomaly trip risk probabilities.
 4. **BMS Environmental Monitor**: ISA-18.2 severity-calibrated gauges tracking ambient air, server inlet temperature (ASHRAE A1), chilled water, and static plenum pressure.
 5. **What-If Plant Dispatch Lab**: Interactive scenario simulator with pre-configured presets (*Nominal Baseline*, *Peak Summer Heatwave*, *AI Training Surge*, *Cool Night Off-Peak*).
-6. **Sequence of Events (SOE) Historian**: Chronological event log (embedded in the Live Operations page) categorizing thermal surges, pump pressure drops, and feeder fluctuations with filtering.
+6. **Sequence of Events (SOE) Historian**: Chronological event log (embedded in the Live Operations page) displaying ML-classified thermal/load events from MongoDB with severity filtering.
 
 ### UI Pages
 
 | Page | Route | Description |
 | :--- | :--- | :--- |
-| **Login Gate** | `/` | Simulated DCS workstation login with 1-click quick entry for evaluation. |
-| **Live Operations** | `/dashboard` | Real-time SCADA console with telemetry stream, equipment domains, trend curves, environmental gauges, and embedded SOE historian panel. |
+| **Login Gate** | `/access` | Simulated DCS workstation login with facility selection and 1-click quick entry for evaluation. |
+| **Live Operations** | `/` | Real-time SCADA console with telemetry stream, equipment load breakdown, trend curves, environmental gauges, and embedded SOE historian panel. |
 | **What-If Dispatch** | `/whatif` | Interactive scenario simulator for hypothetical load/weather dispatch analysis. |
-| **Analytics** | `/analytics` | Model performance benchmarks, forecast vs. actual comparisons, and anomaly detection metrics. |
-| **About** | `/about` | Project overview, technology stack, and architecture walkthrough. |
+| **Analytics** | `/analytics` | Model performance benchmarks, feature importances, confusion matrix, and 365-day seasonal trend envelope. |
+| **DCS Architecture** | `/dashboard` | System architecture, ML pipeline stages, technology stack, and facility topology overview. |
 
 ---
 
@@ -145,7 +145,7 @@ flowchart TD
 | **Time Range** | 2022-01-01 to 2024-12-30 (3 years of hourly data) |
 | **Raw Columns** | 11 (timestamp + 5 environmental sensors + 4 power meters + PUE) |
 | **Processed File** | `ml-pipeline/data/processed/master_features.csv` |
-| **Engineered Features** | 22 columns (original 11 + 11 engineered: cyclical encodings, lag features, rolling statistics, binary flags) |
+| **Engineered Features** | 22 columns (original 11 + 11 engineered: calendar/cyclical encodings, `weekend_energy_kwh`, `midnight_energy_kwh`, `anomaly_flag`); lag (1h–168h) & rolling features (25 total) are added in `04_forecasting_models.ipynb` |
 | **Processed Records** | 26,280 (28 rows dropped during cleaning) |
 | **Target Variable** | `total_power_kwh` — total hourly facility energy consumption |
 | **Anomaly Class Balance** | 94.97% normal / 5.03% failure |
@@ -235,8 +235,8 @@ SmartDC-Energy/
 ├── ml-service/                           # FastAPI ML Inference Microservice
 │   ├── routers/                          # forecast, anomaly, combined, simulation, analytics
 │   ├── inference_service.py              # Prediction handler & ASHRAE limit evaluator
-│   ├── model_loader.py                   # In-memory singleton artifact loader (7 .pkl files)
-│   ├── simulation_engine.py              # Chronological test split replay engine
+│   ├── model_loader.py                   # In-memory singleton artifact loader (6 .pkl files)
+│   ├── simulation_engine.py              # Thread-safe chronological telemetry adapter engine
 │   ├── schemas.py                        # Pydantic request/response schemas
 │   ├── main.py                           # App entry point with startup sanity check
 │   ├── entrypoint.sh                     # Auto-generates models on first Docker boot if missing
