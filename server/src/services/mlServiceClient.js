@@ -7,16 +7,6 @@ const client = axios.create({
   timeout: 10000,
 });
 
-export async function getForecast(forecastFeatures) {
-  const { data } = await client.post("/predict/forecast", forecastFeatures);
-  return data;
-}
-
-export async function getAnomaly(anomalyFeatures) {
-  const { data } = await client.post("/predict/anomaly", anomalyFeatures);
-  return data;
-}
-
 export async function getCombined(forecastFeatures, anomalyFeatures) {
   const { data } = await client.post("/predict/combined", {
     forecast_features: forecastFeatures,
@@ -27,6 +17,11 @@ export async function getCombined(forecastFeatures, anomalyFeatures) {
 
 export async function getSimulationTick() {
   const { data } = await client.get("/simulation/tick");
+  return data;
+}
+
+export async function getSimulationBootstrap(count = 35) {
+  const { data } = await client.get("/simulation/batch", { params: { count } });
   return data;
 }
 

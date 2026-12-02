@@ -21,14 +21,17 @@ import { AppError } from "../middleware/error.middleware.js";
  * }
  */
 export function validateCombinedBody(req, _res, next) {
+  if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) {
+    return next(new AppError("Request body must be a JSON object", 400));
+  }
   const { forecastFeatures, anomalyFeatures } = req.body;
 
-  if (!forecastFeatures || typeof forecastFeatures !== "object" || Array.isArray(forecastFeatures)) {
-    return next(new AppError("forecastFeatures must be a non-null object with numeric feature values", 400));
+  if (!forecastFeatures || typeof forecastFeatures !== "object" || Array.isArray(forecastFeatures) || Object.keys(forecastFeatures).length === 0) {
+    return next(new AppError("forecastFeatures must be a non-empty object with numeric feature values", 400));
   }
 
-  if (!anomalyFeatures || typeof anomalyFeatures !== "object" || Array.isArray(anomalyFeatures)) {
-    return next(new AppError("anomalyFeatures must be a non-null object with numeric feature values", 400));
+  if (!anomalyFeatures || typeof anomalyFeatures !== "object" || Array.isArray(anomalyFeatures) || Object.keys(anomalyFeatures).length === 0) {
+    return next(new AppError("anomalyFeatures must be a non-empty object with numeric feature values", 400));
   }
 
   // Verify that feature values are numbers (not strings, booleans, nested objects)
@@ -41,44 +44,6 @@ export function validateCombinedBody(req, _res, next) {
   for (const [key, val] of Object.entries(anomalyFeatures)) {
     if (typeof val !== "number" || !isFinite(val)) {
       return next(new AppError(`anomalyFeatures.${key} must be a finite number, got ${typeof val}`, 400));
-    }
-  }
-
-  next();
-}
-
-/**
- * Validates simulation what-if scenario request body.
- *
- * Expected shape:
- * {
- *   forecastOverrides: { <optional numeric overrides> },
- *   anomalyOverrides: { <optional numeric overrides> }
- * }
- */
-export function validateSimulationBody(req, _res, next) {
-  const { forecastOverrides, anomalyOverrides } = req.body;
-
-  // Overrides are optional — but if present, they must be objects with numeric values
-  if (forecastOverrides !== undefined) {
-    if (typeof forecastOverrides !== "object" || Array.isArray(forecastOverrides)) {
-      return next(new AppError("forecastOverrides must be an object with numeric values", 400));
-    }
-    for (const [key, val] of Object.entries(forecastOverrides)) {
-      if (typeof val !== "number" || !isFinite(val)) {
-        return next(new AppError(`forecastOverrides.${key} must be a finite number`, 400));
-      }
-    }
-  }
-
-  if (anomalyOverrides !== undefined) {
-    if (typeof anomalyOverrides !== "object" || Array.isArray(anomalyOverrides)) {
-      return next(new AppError("anomalyOverrides must be an object with numeric values", 400));
-    }
-    for (const [key, val] of Object.entries(anomalyOverrides)) {
-      if (typeof val !== "number" || !isFinite(val)) {
-        return next(new AppError(`anomalyOverrides.${key} must be a finite number`, 400));
-      }
     }
   }
 

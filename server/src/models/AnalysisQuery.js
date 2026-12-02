@@ -13,4 +13,6 @@ const analysisQuerySchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+analysisQuerySchema.index({ createdAt: -1 });
+
 export default mongoose.model("AnalysisQuery", analysisQuerySchema);

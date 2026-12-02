@@ -11,8 +11,11 @@ def _load(filename):
     path = os.path.join(RESULTS_DIR, filename)
     if not os.path.exists(path):
         raise HTTPException(status_code=404, detail=f"{filename} not found — run the evaluation notebooks first")
-    with open(path) as f:
-        return json.load(f)
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except json.JSONDecodeError as exc:
+        raise HTTPException(status_code=500, detail=f"Corrupted JSON in {filename}: {exc}") from exc
 
 
 @router.get("/analytics/forecast")

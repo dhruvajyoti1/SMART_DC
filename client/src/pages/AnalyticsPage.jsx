@@ -9,9 +9,6 @@ import StatCard from '../components/StatCard.jsx';
 import MultiMetricTrendChart from '../components/MultiMetricTrendChart.jsx';
 import {
   BarChartIcon,
-  ZapIcon,
-  GaugeIcon,
-  CheckCircleIcon,
   AlertTriangleIcon,
   RefreshCwIcon
 } from '../components/Icons.jsx';
@@ -314,7 +311,7 @@ export default function AnalyticsPage() {
           <StatCard label="Precision" value={(aMetrics.Precision || aMetrics.precision) !== undefined ? ((aMetrics.Precision || aMetrics.precision) * 100).toFixed(2) : undefined} unit="%" sub="False alarm resistance" />
           <StatCard label="Recall" value={(aMetrics.Recall || aMetrics.recall) !== undefined ? ((aMetrics.Recall || aMetrics.recall) * 100).toFixed(2) : undefined} unit="%" sub="Failure capture rate" />
           <StatCard label="F1-Score" value={(aMetrics.F1 || aMetrics.f1) !== undefined ? ((aMetrics.F1 || aMetrics.f1) * 100).toFixed(2) : undefined} unit="%" colour={(aMetrics.F1 || aMetrics.f1) >= 0.9 ? 'text-emerald-400' : 'text-cyan-400'} sub="Harmonic balance" />
-          <StatCard label="AUC-ROC Score" value={anomaly.roc_auc?.[bestAModel.replace(/\s+/g, '')] || anomaly.auc_roc} sub="Separation capacity" />
+          <StatCard label="AUC-ROC Score" value={(anomaly.roc_auc?.[bestAModel.replace(/\s+/g, '')] ?? anomaly.auc_roc)?.toFixed(4)} sub="Separation capacity" />
           <StatCard label="Naive Baseline Acc." value={anomaly.naive_baseline_accuracy !== undefined ? (anomaly.naive_baseline_accuracy * 100).toFixed(2) : undefined} unit="%" sub="Majority-class reference" colour="text-slate-400" />
         </div>
 

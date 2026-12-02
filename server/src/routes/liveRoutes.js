@@ -7,8 +7,9 @@ import * as liveController from "../controllers/live.controller.js";
 
 const router = Router();
 
-router.get("/tick",    liveController.getTick);
-router.post("/reset",  liveController.resetSimulation);
+router.get("/tick",      liveController.getTick);
+router.get("/bootstrap", liveController.getBootstrap);
+router.post("/reset",    liveController.resetSimulation);
 router.get("/status",  liveController.getStatus);
 router.get("/history", liveController.getHistory);
 

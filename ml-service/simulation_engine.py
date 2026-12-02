@@ -10,7 +10,7 @@ exact same intersection approach already proven in Notebook 8, so every
 tick has genuine ground truth for both forecast and anomaly branches
 together -- never fabricated or interpolated.
 """
-import joblib
+import threading
 import model_loader as ml
 
 
@@ -31,6 +31,7 @@ class SimulationEngine:
         self.X_test_f = X_test_f
         self.X_test_a = X_test_a
         self.position = 0
+        self._lock = threading.Lock()
 
     @property
     def total_ticks(self) -> int:
@@ -38,32 +39,50 @@ class SimulationEngine:
 
     @property
     def is_exhausted(self) -> bool:
-        return self.position >= self.total_ticks
+        with self._lock:
+            return self.position >= self.total_ticks
 
     @property
     def current_timestamp(self):
-        if self.is_exhausted:
-            return None
-        return self.timestamps[self.position]
+        with self._lock:
+            if self.position >= self.total_ticks:
+                return None
+            return self.timestamps[self.position]
 
     def reset(self):
-        self.position = 0
+        with self._lock:
+            self.position = 0
 
     def get_current_features(self):
         """Returns (forecast_features_dict, anomaly_features_dict, timestamp) for the current tick."""
-        if self.is_exhausted:
-            return None
-        ts = self.timestamps[self.position]
-        forecast_features = self.X_test_f.loc[ts].to_dict()
-        anomaly_features = self.X_test_a.loc[ts].to_dict()
-        return forecast_features, anomaly_features, ts
+        with self._lock:
+            if self.position >= self.total_ticks:
+                return None
+            ts = self.timestamps[self.position]
+            forecast_features = self.X_test_f.loc[ts].to_dict()
+            anomaly_features = self.X_test_a.loc[ts].to_dict()
+            return forecast_features, anomaly_features, ts
+
+    def get_and_advance(self):
+        """Atomically reads the current tick's features and advances the cursor."""
+        with self._lock:
+            if self.position >= self.total_ticks:
+                return None
+            pos = self.position
+            ts = self.timestamps[pos]
+            forecast_features = self.X_test_f.loc[ts].to_dict()
+            anomaly_features = self.X_test_a.loc[ts].to_dict()
+            self.position += 1
+            is_exhausted = self.position >= self.total_ticks
+            return forecast_features, anomaly_features, ts, pos, is_exhausted
 
     def advance(self):
         """Moves to the next tick. Returns False if already exhausted."""
-        if self.is_exhausted:
-            return False
-        self.position += 1
-        return True
+        with self._lock:
+            if self.position >= self.total_ticks:
+                return False
+            self.position += 1
+            return True
 
 
 # Module-level singleton -- one shared simulation state for the whole service,

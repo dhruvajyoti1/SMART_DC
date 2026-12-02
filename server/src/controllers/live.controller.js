@@ -38,6 +38,19 @@ export async function getTick(req, res, next) {
   }
 }
 
+export async function getBootstrap(req, res, next) {
+  const count = Math.max(1, Math.min(Number(req.query.count) || 35, 50));
+  try {
+    const items = await mlClient.getSimulationBootstrap(count);
+    res.json(items);
+  } catch (err) {
+    if (err.response?.status === 410) {
+      return next(new AppError("Simulation exhausted — all test data points have been replayed", 410));
+    }
+    return next(new AppError("ML service unavailable", 502));
+  }
+}
+
 /**
  * POST /api/live/reset
  * Resets the simulation cursor back to the beginning.

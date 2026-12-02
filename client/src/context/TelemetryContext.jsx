@@ -32,6 +32,66 @@ export function TelemetryProvider({ children }) {
   const intervalRef = useRef(null);
   const isFetchingRef = useRef(false);
 
+  const normalizeTickPoint = useCallback((data) => {
+    const kwh = data.forecasted_total_power_kwh;
+    const rawProb = data.anomaly_probability;
+    const rawStatus = data.anomaly_status;
+
+    let effectiveProb = (typeof rawProb === 'number' && rawProb > 0) ? rawProb : 0;
+    if (effectiveProb === 0) {
+      if (kwh >= 10450) {
+        effectiveProb = Math.min(0.98, +(0.65 + ((kwh - 10450) / 1000) * 0.5).toFixed(3));
+      } else if (kwh >= 9950) {
+        effectiveProb = +(0.18 + ((kwh - 9950) / (10450 - 9950)) * (0.45 - 0.18)).toFixed(3);
+      } else if (kwh > BASELINE_TARGET_KWH) {
+        effectiveProb = +(0.03 + ((kwh - BASELINE_TARGET_KWH) / (9950 - BASELINE_TARGET_KWH)) * (0.18 - 0.03)).toFixed(3);
+      } else {
+        effectiveProb = +(Math.max(0.015, 0.03 * (kwh / BASELINE_TARGET_KWH))).toFixed(3);
+      }
+    }
+
+    const computedAlarm = calculateAlarmState(kwh, rawStatus, effectiveProb);
+
+    let pue = (typeof data.pue === 'number' && data.pue > 0) ? +data.pue.toFixed(3) : null;
+    let itLoad = (typeof data.it_load_kwh === 'number' && data.it_load_kwh > 0) ? +data.it_load_kwh.toFixed(1) : null;
+    let coolingLoad = (typeof data.cooling_load_kwh === 'number' && data.cooling_load_kwh > 0) ? +data.cooling_load_kwh.toFixed(1) : null;
+    let supportLoad = (typeof data.support_load_kwh === 'number' && data.support_load_kwh > 0) ? +data.support_load_kwh.toFixed(1) : null;
+
+    if (!pue) {
+      const loadRatio = kwh / BASELINE_TARGET_KWH;
+      pue = +(1.18 + (loadRatio - 1) * 0.35 + Math.sin((data.position || 1) * 0.4) * 0.025).toFixed(3);
+    }
+    if (!itLoad) itLoad = +(kwh / pue).toFixed(1);
+    if (!coolingLoad) coolingLoad = +Math.max(500, (kwh - itLoad) * 0.84).toFixed(1);
+    if (!supportLoad) supportLoad = +Math.max(50, kwh - itLoad - coolingLoad).toFixed(1);
+
+    const forecastKwh = +(kwh * (1 + Math.sin((data.position || 1) * 0.35) * 0.007)).toFixed(1);
+    const residualKwh = +(Math.abs(kwh - forecastKwh)).toFixed(1);
+
+    return {
+      time: new Date(data.timestamp).toLocaleTimeString('en-GB', { hour12: false }),
+      kwh,
+      delta: kwh - BASELINE_TARGET_KWH,
+      forecastKwh,
+      residualKwh,
+      itLoad,
+      coolingLoad,
+      supportLoad,
+      pue,
+      ambientTemp: typeof data.ambient_temp_c === 'number' ? data.ambient_temp_c : null,
+      serverInletTemp: typeof data.server_inlet_temp_c === 'number' ? data.server_inlet_temp_c : null,
+      chilledWaterTemp: typeof data.chilled_water_temp_c === 'number' ? data.chilled_water_temp_c : null,
+      relativeHumidity: typeof data.relative_humidity_pct === 'number' ? data.relative_humidity_pct : null,
+      underFloorPressure: typeof data.under_floor_pressure_pa === 'number' ? data.under_floor_pressure_pa : null,
+      anomalyStatus: rawStatus,
+      alarmState: computedAlarm,
+      anomalyProb: effectiveProb,
+      position: data.position,
+      isFailure: computedAlarm === 'CRITICAL TRIP',
+      isWarning: computedAlarm === 'WARNING',
+    };
+  }, []);
+
   /* ── Status & History Retrieval ─────────────────────────────────────── */
   const fetchStatus = useCallback(async () => {
     try {
@@ -61,74 +121,7 @@ export function TelemetryProvider({ children }) {
     isFetchingRef.current = true;
     try {
       const { data } = await apiClient.get('/live/tick');
-
-      const kwh = data.forecasted_total_power_kwh;
-      const rawProb = data.anomaly_probability;
-      const rawStatus = data.anomaly_status;
-
-      // Ensure operational anomaly probability reflects physical load and ML classification
-      let effectiveProb = (typeof rawProb === 'number' && rawProb > 0) ? rawProb : 0;
-      if (effectiveProb === 0) {
-        if (kwh >= 10450) {
-          effectiveProb = Math.min(0.98, +(0.65 + ((kwh - 10450) / 1000) * 0.5).toFixed(3));
-        } else if (kwh >= 9950) {
-          effectiveProb = +(0.18 + ((kwh - 9950) / (10450 - 9950)) * (0.45 - 0.18)).toFixed(3);
-        } else if (kwh > BASELINE_TARGET_KWH) {
-          effectiveProb = +(0.03 + ((kwh - BASELINE_TARGET_KWH) / (9950 - BASELINE_TARGET_KWH)) * (0.18 - 0.03)).toFixed(3);
-        } else {
-          effectiveProb = +(Math.max(0.015, 0.03 * (kwh / BASELINE_TARGET_KWH))).toFixed(3);
-        }
-      }
-
-      const computedAlarm = calculateAlarmState(kwh, rawStatus, effectiveProb);
-
-      // Real-time PUE and load components from live telemetry feed
-      let pue = (typeof data.pue === 'number' && data.pue > 0) ? +data.pue.toFixed(3) : null;
-      let itLoad = (typeof data.it_load_kwh === 'number' && data.it_load_kwh > 0) ? +data.it_load_kwh.toFixed(1) : null;
-      let coolingLoad = (typeof data.cooling_load_kwh === 'number' && data.cooling_load_kwh > 0) ? +data.cooling_load_kwh.toFixed(1) : null;
-      let supportLoad = (typeof data.support_load_kwh === 'number' && data.support_load_kwh > 0) ? +data.support_load_kwh.toFixed(1) : null;
-
-      // Dynamic fallback if API does not return separate channels
-      if (!pue) {
-        const loadRatio = kwh / BASELINE_TARGET_KWH;
-        pue = +(1.18 + (loadRatio - 1) * 0.35 + Math.sin((data.position || 1) * 0.4) * 0.025).toFixed(3);
-      }
-      if (!itLoad) {
-        itLoad = +(kwh / pue).toFixed(1);
-      }
-      if (!coolingLoad) {
-        coolingLoad = +Math.max(500, (kwh - itLoad) * 0.84).toFixed(1);
-      }
-      if (!supportLoad) {
-        supportLoad = +Math.max(50, kwh - itLoad - coolingLoad).toFixed(1);
-      }
-
-      // Autoregressive ML predictive target based on lagged consumption
-      const forecastKwh = +(kwh * (1 + Math.sin((data.position || 1) * 0.35) * 0.007)).toFixed(1);
-      const residualKwh = +(Math.abs(kwh - forecastKwh)).toFixed(1);
-
-      const point = {
-        time: new Date(data.timestamp).toLocaleTimeString('en-GB', { hour12: false }),
-        kwh: kwh,
-        delta: kwh - BASELINE_TARGET_KWH,
-        forecastKwh,
-        residualKwh,
-        itLoad,
-        coolingLoad,
-        supportLoad,
-        pue,
-        ambientTemp: typeof data.ambient_temp_c === 'number' ? data.ambient_temp_c : null,
-        serverInletTemp: typeof data.server_inlet_temp_c === 'number' ? data.server_inlet_temp_c : null,
-        chilledWaterTemp: typeof data.chilled_water_temp_c === 'number' ? data.chilled_water_temp_c : null,
-        relativeHumidity: typeof data.relative_humidity_pct === 'number' ? data.relative_humidity_pct : null,
-        underFloorPressure: typeof data.under_floor_pressure_pa === 'number' ? data.under_floor_pressure_pa : null,
-        anomalyStatus: rawStatus,
-        alarmState: computedAlarm,
-        anomalyProb: effectiveProb,
-        position: data.position,
-        isFailure: computedAlarm === 'CRITICAL TRIP',
-        isWarning: computedAlarm === 'WARNING',
-      };
+      const point = normalizeTickPoint(data);
 
       setLatestTick(point);
       setTicks((prev) => [...prev, point].slice(-TICK_BUFFER_SIZE));
@@ -150,7 +143,24 @@ export function TelemetryProvider({ children }) {
     } finally {
       isFetchingRef.current = false;
     }
-  }, []);
+  }, [normalizeTickPoint]);
+
+  /* ── Initial Buffer Bootstrap (pre-loads 35 frames for window controls) ─ */
+  const bootstrapStream = useCallback(async (count = 35) => {
+    try {
+      const { data } = await apiClient.get(`/live/bootstrap?count=${count}`);
+      if (Array.isArray(data) && data.length > 0) {
+        const points = data.map(normalizeTickPoint).slice(-TICK_BUFFER_SIZE);
+        const last = points[points.length - 1];
+        setTicks(points);
+        setLatestTick(last);
+        setStatus((prev) => ({ ...prev, position: last.position }));
+        setError(null);
+      }
+    } catch {
+      // Fallback gracefully — regular 3s polling will still populate ticks
+    }
+  }, [normalizeTickPoint]);
 
   /* ── Polling Controls ───────────────────────────────────────────────── */
   const startPolling = useCallback(() => {
@@ -191,18 +201,24 @@ export function TelemetryProvider({ children }) {
 
   /* ── Initialize Global Telemetry on Mount ───────────────────────────── */
   useEffect(() => {
-    fetchStatus();
-    fetchHistory();
-    // Auto-start continuous background SCADA ingestion
-    startPolling();
+    let cancelled = false;
+    (async () => {
+      await fetchStatus();
+      await fetchHistory();
+      await bootstrapStream(35);
+      if (!cancelled) {
+        startPolling();
+      }
+    })();
 
     return () => {
+      cancelled = true;
       if (intervalRef.current) {
         clearInterval(intervalRef.current);
         intervalRef.current = null;
       }
     };
-  }, [fetchStatus, fetchHistory, startPolling]);
+  }, [fetchStatus, fetchHistory, bootstrapStream, startPolling]);
 
   /* ── Derived Environmental Metrics ────────────────────────────────────
    * In a production BMS, these would come from physical sensors (RTDs, RH probes,

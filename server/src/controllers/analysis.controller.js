@@ -24,6 +24,10 @@ export async function getCombined(req, res, next) {
   try {
     result = await mlClient.getCombined(forecastFeatures, anomalyFeatures);
   } catch (err) {
+    const status = err.response?.status;
+    if (status && status >= 400 && status < 500) {
+      return next(new AppError(err.response?.data?.detail || "Invalid ML request payload", status));
+    }
     return next(new AppError("ML service unavailable", 502));
   }
 

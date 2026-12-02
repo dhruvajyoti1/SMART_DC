@@ -7,6 +7,14 @@
 import * as mlClient from "../services/mlServiceClient.js";
 import { AppError } from "../middleware/error.middleware.js";
 
+function handleMlError(err, next) {
+  const status = err.response?.status;
+  if (status && status >= 400 && status < 500) {
+    return next(new AppError(err.response?.data?.detail || "Analytics resource not available", status));
+  }
+  return next(new AppError("ML service unavailable", 502));
+}
+
 /**
  * GET /api/analytics/forecast
  * Returns forecast model performance metrics (R², RMSE, MAE, etc.).
@@ -15,7 +23,7 @@ export async function getForecastAnalytics(req, res, next) {
   try {
     res.json(await mlClient.getForecastAnalytics());
   } catch (err) {
-    return next(new AppError("ML service unavailable", 502));
+    return handleMlError(err, next);
   }
 }
 
@@ -27,7 +35,7 @@ export async function getAnomalyAnalytics(req, res, next) {
   try {
     res.json(await mlClient.getAnomalyAnalytics());
   } catch (err) {
-    return next(new AppError("ML service unavailable", 502));
+    return handleMlError(err, next);
   }
 }
 
@@ -43,6 +51,6 @@ export async function getSummary(req, res, next) {
     ]);
     res.json({ forecast, anomaly });
   } catch (err) {
-    return next(new AppError("ML service unavailable", 502));
+    return handleMlError(err, next);
   }
 }

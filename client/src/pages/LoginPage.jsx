@@ -4,9 +4,6 @@ import { useAuth } from '../context/AuthContext.jsx';
 import {
   ShieldLockIcon,
   ZapIcon,
-  ServerRackIcon,
-  CheckCircleIcon,
-  TerminalIcon
 } from '../components/Icons.jsx';
 
 /**

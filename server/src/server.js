@@ -6,9 +6,9 @@
  *   node src/server.js          (production)
  *   node --watch src/server.js  (development, Node ≥18.11)
  */
-import dotenv from "dotenv";
-dotenv.config();
+import "dotenv/config";
 
+import mongoose from "mongoose";
 import app from "./app.js";
 import { connectDB } from "./config/db.js";
 import logger from "./config/logger.js";
@@ -22,6 +22,17 @@ connectDB().catch((err) => {
   logger.error("MongoDB connection failed (server will still serve ML-proxy routes): %s", err.message);
 });
 
-app.listen(PORT, () => {
+const server = app.listen(PORT, () => {
   logger.info(`SmartDC-Energy Express Server listening on port ${PORT}`);
 });
+
+function shutdown(signal) {
+  logger.info("Received %s, shutting down gracefully...", signal);
+  server.close(async () => {
+    await mongoose.disconnect().catch(() => {});
+    process.exit(0);
+  });
+}
+
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+process.on("SIGINT", () => shutdown("SIGINT"));

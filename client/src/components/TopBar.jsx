@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useTelemetry } from '../context/TelemetryContext.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
-import { ZapIcon, GaugeIcon, ActivityIcon, ShieldLockIcon } from './Icons.jsx';
+import { ActivityIcon, ShieldLockIcon } from './Icons.jsx';
 import AnomalyBadge from './AnomalyBadge.jsx';
 
 /**
@@ -64,7 +64,7 @@ export default function TopBar() {
             </span>
           </div>
           <p className="text-[10px] text-slate-400 font-mono tracking-tight truncate hidden sm:block">
-            IOWA-HYPERSCALE-01 &gt; {meta.subsystem}
+            {operator?.facilityId || 'PRIMARY-DC-01'} &gt; {meta.subsystem}
           </p>
         </div>
       </div>

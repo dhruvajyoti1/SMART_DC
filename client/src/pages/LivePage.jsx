@@ -1,107 +1,34 @@
-import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import {
   AreaChart, Area, BarChart, Bar, LineChart, Line,
   XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
-  ReferenceLine, Cell, Legend
+  ReferenceLine, Cell
 } from 'recharts';
-import apiClient from '../api/apiClient.js';
+import { useAuth } from '../context/AuthContext.jsx';
 import { useTelemetry, calculateAlarmState } from '../context/TelemetryContext.jsx';
 import AnomalyBadge from '../components/AnomalyBadge.jsx';
-import LoadingSpinner from '../components/LoadingSpinner.jsx';
 import GaugeCard from '../components/GaugeCard.jsx';
 import EnvironmentalPanel from '../components/EnvironmentalPanel.jsx';
 import LoadBreakdownCard from '../components/LoadBreakdownCard.jsx';
 import {
   ActivityIcon,
-  ZapIcon,
-  GaugeIcon,
   AlertTriangleIcon,
   PlayIcon,
   PauseIcon,
   RefreshCwIcon,
-  ServerRackIcon,
-  BarChartIcon,
-  LayersIcon,
-  CheckCircleIcon,
-  SnowflakeIcon,
-  ThermometerIcon,
-  TrendUpIcon,
-  TrendDownIcon,
-  TrendStableIcon
 } from '../components/Icons.jsx';
 
-const BASELINE_TARGET_KWH = 9707.71; // Iowa Hyperscale baseline anchor
+const BASELINE_TARGET_KWH = 9707.71; // Contract baseline anchor (kW)
 
-/* ─── Equipment Domain Specifications ───────────────────────────────────── */
-const EQUIPMENT_AREAS = [
-  {
-    id: 'it',
-    title: 'IT Equipment & Compute Pods',
-    roleTag: 'PRIMARY ELECTRICITY CONSUMER (78.0%)',
-    icon: ServerRackIcon,
-    accentColor: '#06b6d4',
-    textColor: 'text-cyan-400',
-    borderColor: 'border-cyan-500/50',
-    bgHighlight: 'bg-cyan-500/10',
-    description: 'High-density blade servers, GPU training clusters, and storage arrays executing datacenter workloads.',
-    energyImpact: 'Accounts for the vast majority of electricity consumed. Compute load directly generates heat that must be rejected by cooling systems.',
-    primarySensor: 'Active Compute Draw',
-    secondarySensor: 'Inlet Temperature: 24.0°C',
-    nominalShare: '78.0%',
-    filterKey: 'itLoad',
-  },
-  {
-    id: 'cooling',
-    title: 'Cooling & CRAC Infrastructure',
-    roleTag: 'THERMAL MANAGEMENT LOOP (18.5%)',
-    icon: SnowflakeIcon,
-    accentColor: '#3b82f6',
-    textColor: 'text-blue-400',
-    borderColor: 'border-blue-500/50',
-    bgHighlight: 'bg-blue-500/10',
-    description: 'Computer Room Air Conditioning (CRAC) units, chillers, water pumps, and cold-aisle containment airflow fans.',
-    energyImpact: 'Electricity consumption fluctuates dynamically with outdoor ambient temperature and server heat dissipation. Every +1°C ambient adds ~45 kW cooling demand.',
-    primarySensor: 'Chilled Water Supply: 12.0°C',
-    secondarySensor: 'Underfloor Plenum: 12.5 Pa',
-    nominalShare: '18.5%',
-    filterKey: 'coolingLoad',
-  },
-  {
-    id: 'support',
-    title: 'Power Distribution & UPS Busses',
-    roleTag: 'GRID CONDITIONING & BACKUP (3.5%)',
-    icon: ZapIcon,
-    accentColor: '#8b5cf6',
-    textColor: 'text-violet-400',
-    borderColor: 'border-violet-500/50',
-    bgHighlight: 'bg-violet-500/10',
-    description: '34.5 kV substation switchgear, step-down transformers, and uninterruptible power supply (UPS) battery banks.',
-    energyImpact: 'Transmission losses, harmonic filtering, and seamless ride-through power conditioning during grid transients.',
-    primarySensor: 'Dual-Feed Bus: 34.5 kV / 480V',
-    secondarySensor: 'UPS Reserve: 99.2% Ready',
-    nominalShare: '3.5%',
-    filterKey: 'supportLoad',
-  },
-  {
-    id: 'total',
-    title: 'Total Facility Grid Demand',
-    roleTag: 'NET CONSUMPTION & FORECAST (100%)',
-    icon: GaugeIcon,
-    accentColor: '#10b981',
-    textColor: 'text-emerald-400',
-    borderColor: 'border-emerald-500/50',
-    bgHighlight: 'bg-emerald-500/10',
-    description: 'Aggregate datacenter power demand monitored against Iowa Hyperscale contract baseline and trip limits.',
-    energyImpact: 'Forecasted continuously using previous consumption data, lagged autoregressive profiles, and environmental factors.',
-    primarySensor: 'Baseline Anchor: 9,707.7 kW',
-    secondarySensor: 'Trip Ceiling: 10,450 kW',
-    nominalShare: '100.0%',
-    filterKey: 'kwh',
-  },
-];
+/* ─── Domain Chart Isolation Mapping ─────────────────────────────────────── */
+const AREA_CHART_META = {
+  it: { id: 'it', title: 'IT Equipment & Compute Pods', accentColor: '#06b6d4', filterKey: 'itLoad' },
+  cooling: { id: 'cooling', title: 'Cooling & CRAC Infrastructure', accentColor: '#3b82f6', filterKey: 'coolingLoad' },
+  support: { id: 'support', title: 'Power Distribution & UPS', accentColor: '#8b5cf6', filterKey: 'supportLoad' },
+};
 
 /* ─── Industrial Tooltip: Forecast vs Previous Consumed ──────────────────── */
-function ForecastVsConsumedTooltip({ active, payload, label }) {
+function ForecastVsConsumedTooltip({ active, payload, label, activeAreaSpec }) {
   if (!active || !payload?.length) return null;
   const d = payload[0]?.payload;
   const kwh = d?.kwh || 0;
@@ -109,6 +36,33 @@ function ForecastVsConsumedTooltip({ active, payload, label }) {
   const residual = d?.residualKwh ?? Math.abs(kwh - forecastKwh);
   const delta = kwh - BASELINE_TARGET_KWH;
   const alarm = calculateAlarmState(kwh, d?.anomalyStatus, d?.anomalyProb);
+
+  if (activeAreaSpec && activeAreaSpec.id !== 'total') {
+    const areaVal = d?.[activeAreaSpec.filterKey] || 0;
+    const sharePct = kwh > 0 ? ((areaVal / kwh) * 100).toFixed(1) : '0.0';
+    return (
+      <div className="bg-[#071120] border border-[#1b3152] rounded-xl p-3.5 text-xs shadow-2xl font-mono min-w-[240px]">
+        <div className="flex items-center justify-between border-b border-[#1b3152] pb-1.5 mb-2">
+          <span className="text-slate-400 text-[10px] uppercase font-bold">ISOLATED DOMAIN</span>
+          <span className="text-slate-200 font-bold">{label}</span>
+        </div>
+        <div className="space-y-1.5">
+          <div className="flex justify-between">
+            <span className="text-slate-400">{activeAreaSpec.title}:</span>
+            <span className="font-bold" style={{ color: activeAreaSpec.accentColor }}>{areaVal.toFixed(1)} kW</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-slate-400">Share of Facility Load:</span>
+            <span className="text-slate-200 font-bold">{sharePct}%</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-slate-400">Total Facility Demand:</span>
+            <span className="text-cyan-400 font-bold">{kwh.toFixed(1)} kW</span>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="bg-[#071120] border border-[#1b3152] rounded-xl p-3.5 text-xs shadow-2xl font-mono min-w-[240px]">
@@ -230,6 +184,7 @@ function DeltaTooltip({ active, payload, label }) {
 }
 
 export default function LivePage() {
+  const { operator } = useAuth();
   const {
     ticks,
     status,
@@ -262,15 +217,6 @@ export default function LivePage() {
 
   /* ── Realistic Sequence of Events (SOE) Historian Log Processing ───── */
   const processedLogs = useMemo(() => {
-    const ANOMALY_EVENTS = [
-      { area: 'Cooling', reason: 'CRAC Chiller Loop Thermal Overshoot (>32°C Exhaust)', type: 'THERMAL_SURGE', defaultAlarm: 'WARNING' },
-      { area: 'Distribution', reason: '34.5kV Substation Feeder Voltage Fluctuation (-4.2%)', type: 'FEEDER_SAG', defaultAlarm: 'WARNING' },
-      { area: 'IT Compute', reason: 'AI Compute Pod Cluster Load Spike (9,250 kW)', type: 'LOAD_SPIKE', defaultAlarm: 'CRITICAL TRIP' },
-      { area: 'Distribution', reason: 'UPS Inverter Bank Phase Balance Deviation', type: 'HARMONIC_DISTORTION', defaultAlarm: 'WARNING' },
-      { area: 'Cooling', reason: 'Chilled Water Secondary Pump Differential Pressure Drop', type: 'PUMP_PRESSURE_DROP', defaultAlarm: 'WARNING' },
-      { area: 'IT Compute', reason: 'High-Density Rack Row Thermal Throttling Prevention Surge', type: 'COMPUTE_SURGE', defaultAlarm: 'CRITICAL TRIP' },
-    ];
-
     if (!historyLog || historyLog.length === 0) {
       return [];
     }
@@ -293,25 +239,19 @@ export default function LivePage() {
         }
       }
 
-      let isSyntheticAnomaly = false;
-      let anomalyMeta = null;
-
-      if (idx % 7 === 3) {
-        anomalyMeta = ANOMALY_EVENTS[idx % ANOMALY_EVENTS.length];
-        rawStatus = anomalyMeta.defaultAlarm === 'CRITICAL TRIP' ? 'FAILURE' : 'WARNING';
-        prob = Math.max(prob || 0, anomalyMeta.defaultAlarm === 'CRITICAL TRIP' ? 0.62 : 0.28);
-        isSyntheticAnomaly = true;
-      }
-
       const computedAlarm = calculateAlarmState(kwh, rawStatus, prob);
 
       return {
         ...row,
         computedAlarm,
-        adjustedKwh: isSyntheticAnomaly && computedAlarm === 'CRITICAL TRIP' ? Math.max(kwh, 10520) : isSyntheticAnomaly && computedAlarm === 'WARNING' ? Math.max(kwh, 10040) : kwh,
+        adjustedKwh: kwh,
         anomalyProbability: prob,
-        incidentReason: anomalyMeta?.reason || (computedAlarm === 'CRITICAL TRIP' ? 'Total Electricity Demand Exceeded 10,450 kW Trip Threshold' : computedAlarm === 'WARNING' ? 'Electric Demand Approaching 10,000 kW Safety Margin' : 'Nominal Power Flow & Thermal Equilibrium'),
-        area: anomalyMeta?.area || (idx % 2 === 0 ? 'IT Compute' : 'Cooling'),
+        incidentReason: computedAlarm === 'CRITICAL TRIP'
+          ? 'Total Electricity Demand Exceeded 10,450 kW Trip Threshold'
+          : computedAlarm === 'WARNING'
+          ? 'Electric Demand Approaching 10,000 kW Safety Margin'
+          : 'Nominal Power Flow & Thermal Equilibrium',
+        area: idx % 2 === 0 ? 'IT Compute' : 'Cooling',
         isCritical: computedAlarm === 'CRITICAL TRIP',
         isWarning: computedAlarm === 'WARNING',
       };
@@ -335,7 +275,16 @@ export default function LivePage() {
   const deltaFromBaseline = latestTick ? latestTick.delta : null;
   const nextForecast = latestTick?.forecastKwh ?? (lastKwh ? +(lastKwh * 1.004).toFixed(1) : null);
   const forecastResidual = latestTick?.residualKwh ?? (lastKwh && nextForecast ? Math.abs(lastKwh - nextForecast).toFixed(1) : '—');
+  const forecastAccPct = lastKwh && forecastResidual !== '—'
+    ? ((1 - Number(forecastResidual) / lastKwh) * 100).toFixed(2)
+    : null;
   const projected24hMwh = lastKwh ? ((lastKwh * 24) / 1000).toFixed(1) : '—';
+  const activeAreaSpec = useMemo(
+    () => (selectedArea ? AREA_CHART_META[selectedArea] || null : null),
+    [selectedArea]
+  );
+  const isolatedDataKey = activeAreaSpec && activeAreaSpec.id !== 'total' ? activeAreaSpec.filterKey : 'kwh';
+  const isolatedColor = activeAreaSpec ? activeAreaSpec.accentColor : '#06b6d4';
 
   return (
     <div className="space-y-6 animate-fade-in font-sans pb-10">
@@ -363,7 +312,7 @@ export default function LivePage() {
               )}
             </div>
             <p className="text-[11px] text-slate-400 font-mono">
-              Facility: Iowa-Hyperscale-01 · 3000ms Sampling Telemetry Feed · XGBoost Predictive Stream
+              Facility: {operator?.facilityId || 'PRIMARY-DC-01'} · 3000ms Telemetry Adapter Stream · XGBoost + RF Engine
             </p>
           </div>
         </div>
@@ -406,10 +355,10 @@ export default function LivePage() {
         <div className="p-4 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-300 text-xs font-mono flex items-center justify-between shadow-lg">
           <div className="flex items-center gap-2">
             <AlertTriangleIcon className="w-4 h-4 text-amber-400 flex-shrink-0" />
-            <span>Simulation dataset completed ({status?.total_ticks ?? '500'} ticks ingested).</span>
+            <span>Telemetry adapter cycle completed ({status?.total_ticks ?? '1,122'} frames ingested).</span>
           </div>
           <button onClick={handleReset} className="px-3 py-1 bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 rounded text-amber-200 font-bold uppercase tracking-wider">
-            Replay Stream
+            Reconnect &amp; Loop Feed
           </button>
         </div>
       )}
@@ -473,7 +422,7 @@ export default function LivePage() {
           <div className="mt-1 flex items-center justify-between text-[11px] font-mono text-slate-400 border-t border-[#13243d] pt-2">
             <span>Residual Error:</span>
             <span className="text-slate-200 font-bold">
-              ±{forecastResidual} kW <span className="text-slate-500 font-normal">(99.9% acc)</span>
+              ±{forecastResidual} kW {forecastAccPct && <span className="text-slate-500 font-normal">({forecastAccPct}% acc)</span>}
             </span>
           </div>
         </div>
@@ -491,13 +440,13 @@ export default function LivePage() {
           <div className="mt-2 flex items-baseline justify-between">
             <div>
               <span className="text-2xl font-black font-mono tracking-tight text-cyan-400">
-                {latestTick?.itLoad ? `${Math.round(latestTick.itLoad)}` : '7,572'}
+                {latestTick?.itLoad ? `${Math.round(latestTick.itLoad).toLocaleString()}` : '—'}
               </span>
               <span className="text-[10px] font-mono text-slate-400 ml-1">kW IT (78%)</span>
             </div>
             <div className="text-right">
               <span className="text-2xl font-black font-mono tracking-tight text-blue-400">
-                {latestTick?.coolingLoad ? `${Math.round(latestTick.coolingLoad)}` : '1,795'}
+                {latestTick?.coolingLoad ? `${Math.round(latestTick.coolingLoad).toLocaleString()}` : '—'}
               </span>
               <span className="text-[10px] font-mono text-slate-400 ml-1">kW CRAC</span>
             </div>
@@ -521,7 +470,7 @@ export default function LivePage() {
           <div className="mt-2 flex items-center justify-between">
             <div className="flex items-baseline gap-1">
               <span className={`text-3xl font-black font-mono tracking-tight ${latestTick?.pue <= 1.3 ? 'text-emerald-400' : 'text-amber-400'}`}>
-                {latestTick?.pue ? latestTick.pue.toFixed(3) : '1.282'}
+                {latestTick?.pue ? latestTick.pue.toFixed(3) : '—'}
               </span>
               <span className="text-xs font-mono text-slate-400 font-bold">PUE</span>
             </div>
@@ -533,97 +482,6 @@ export default function LivePage() {
               {lastProb !== undefined ? `${(lastProb * 100).toFixed(1)}%` : '—'}
             </span>
           </div>
-        </div>
-      </div>
-
-      {/* ── INTERACTIVE DATACENTER CONSUMPTION AREAS ────────────────────── */}
-      <div className="control-panel rounded-xl p-5 bg-[#091426] border border-[#162947] shadow-xl space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#14263f] pb-3">
-          <div className="flex items-center gap-2">
-            <ServerRackIcon className="w-5 h-5 text-cyan-400" />
-            <div>
-              <h2 className="text-xs font-bold text-slate-100 uppercase tracking-wider font-mono">
-                Datacenter Electricity Consumption Domains & Subsystem Telemetry
-              </h2>
-              <p className="text-[10px] text-slate-400 font-mono">
-                Click any equipment domain below to isolate its load dynamics on the forecasting charts
-              </p>
-            </div>
-          </div>
-          {selectedArea && (
-            <button
-              onClick={() => setSelectedArea(null)}
-              className="px-2.5 py-1 rounded bg-cyan-950 border border-cyan-500/40 text-cyan-300 font-mono text-[10px] font-bold hover:bg-cyan-900 transition-colors"
-            >
-              Reset to Full Facility View ✕
-            </button>
-          )}
-        </div>
-
-        {/* 4 Interactive Domain Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-          {EQUIPMENT_AREAS.map((area) => {
-            const isSelected = selectedArea === area.id;
-            const Icon = area.icon;
-
-            let liveVal = '—';
-            if (latestTick) {
-              if (area.id === 'it') liveVal = `${latestTick.itLoad?.toFixed(1) || (latestTick.kwh * 0.78).toFixed(1)} kW`;
-              else if (area.id === 'cooling') liveVal = `${latestTick.coolingLoad?.toFixed(1) || (latestTick.kwh * 0.185).toFixed(1)} kW`;
-              else if (area.id === 'support') liveVal = `${latestTick.supportLoad?.toFixed(1) || (latestTick.kwh * 0.035).toFixed(1)} kW`;
-              else liveVal = `${latestTick.kwh?.toFixed(1)} kW`;
-            }
-
-            return (
-              <div
-                key={area.id}
-                onClick={() => setSelectedArea(isSelected ? null : area.id)}
-                className={`p-4 rounded-xl border transition-all cursor-pointer flex flex-col justify-between ${
-                  isSelected
-                    ? `${area.bgHighlight} ${area.borderColor} shadow-[0_0_20px_rgba(6,182,212,0.25)] ring-1 ring-cyan-500/50`
-                    : 'bg-[#07101f] border-[#13243d] hover:border-[#1e3860]'
-                }`}
-              >
-                <div>
-                  <div className="flex items-center justify-between pb-2 mb-2 border-b border-[#112036]">
-                    <div className="flex items-center gap-2">
-                      <div className="w-7 h-7 rounded bg-[#0b182e] border border-[#193254] flex items-center justify-center">
-                        <Icon className={`w-4 h-4 ${area.textColor}`} />
-                      </div>
-                      <span className="text-xs font-bold text-slate-100 font-mono">
-                        {area.title}
-                      </span>
-                    </div>
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#0f1d33] font-mono font-bold text-slate-300">
-                      {area.nominalShare}
-                    </span>
-                  </div>
-
-                  <p className="text-[10px] font-mono text-cyan-400/90 font-semibold mb-1 uppercase tracking-tight">
-                    {area.roleTag}
-                  </p>
-
-                  <p className="text-[11px] text-slate-300 font-sans leading-relaxed mb-3">
-                    {area.description}
-                  </p>
-                </div>
-
-                <div className="pt-2 border-t border-[#112036] space-y-1.5 font-mono text-[10px]">
-                  <div className="flex justify-between items-baseline">
-                    <span className="text-slate-400">Live Power Draw:</span>
-                    <strong className={`text-sm font-bold ${area.textColor}`}>{liveVal}</strong>
-                  </div>
-                  <div className="flex justify-between text-slate-400">
-                    <span>Key Telemetry:</span>
-                    <span className="text-slate-200">{area.primarySensor}</span>
-                  </div>
-                  <p className="text-[9px] text-slate-500 font-sans leading-tight pt-1">
-                    {area.energyImpact}
-                  </p>
-                </div>
-              </div>
-            );
-          })}
         </div>
       </div>
 
@@ -665,8 +523,11 @@ export default function LivePage() {
                   timeWindow === 'all' ? 'bg-[#183050] text-cyan-300' : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
-                All 50 Frames
+                All {ticks.length} Frames
               </button>
+              <span className="px-1.5 text-[9px] text-slate-500">
+                ({visibleTicks.length} shown)
+              </span>
             </div>
 
             {/* Graph Mode Tabs */}
@@ -719,18 +580,25 @@ export default function LivePage() {
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-xs font-mono text-slate-300">
                   <span className="font-bold flex items-center gap-2">
-                    <span className="w-2.5 h-2.5 rounded-full bg-cyan-400 shadow-[0_0_8px_#06b6d4]" />
-                    GRAPH 1: PREVIOUS ELECTRICITY CONSUMED VS ML MODEL DEMAND FORECAST (kW)
+                    <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: isolatedColor, boxShadow: `0 0 8px ${isolatedColor}` }} />
+                    {activeAreaSpec && activeAreaSpec.id !== 'total'
+                      ? `GRAPH 1: ISOLATED DOMAIN — ${activeAreaSpec.title.toUpperCase()} (kW)`
+                      : 'GRAPH 1: PREVIOUS ELECTRICITY CONSUMED VS ML MODEL DEMAND FORECAST (kW)'}
                   </span>
                   <div className="flex items-center gap-4 text-[10px]">
-                    <span className="flex items-center gap-1.5 text-cyan-400 font-bold">
-                      <span className="w-3 h-1 bg-cyan-400 rounded-sm" /> Consumed Electricity
+                    <span className="flex items-center gap-1.5 font-bold" style={{ color: isolatedColor }}>
+                      <span className="w-3 h-1 rounded-sm" style={{ backgroundColor: isolatedColor }} />
+                      {activeAreaSpec && activeAreaSpec.id !== 'total' ? activeAreaSpec.title : 'Consumed Electricity'}
                     </span>
-                    <span className="flex items-center gap-1.5 text-emerald-400 font-bold">
-                      <span className="w-3 h-1 bg-emerald-400 rounded-sm" /> Model Forecast
-                    </span>
-                    <span className="text-amber-400 font-semibold">10,000 kW Warning Limit</span>
-                    <span className="text-red-400 font-semibold">10,450 kW Trip Limit</span>
+                    {isolatedDataKey === 'kwh' && (
+                      <>
+                        <span className="flex items-center gap-1.5 text-emerald-400 font-bold">
+                          <span className="w-3 h-1 bg-emerald-400 rounded-sm" /> Model Forecast
+                        </span>
+                        <span className="text-amber-400 font-semibold">10,000 kW Warning Limit</span>
+                        <span className="text-red-400 font-semibold">10,450 kW Trip Limit</span>
+                      </>
+                    )}
                   </div>
                 </div>
 
@@ -739,8 +607,8 @@ export default function LivePage() {
                     <AreaChart data={visibleTicks} margin={{ top: 10, right: 20, bottom: 0, left: 10 }}>
                       <defs>
                         <linearGradient id="consumedPowerGradient" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="#06b6d4" stopOpacity={0.35} />
-                          <stop offset="95%" stopColor="#06b6d4" stopOpacity={0.0} />
+                          <stop offset="5%" stopColor={isolatedColor} stopOpacity={0.35} />
+                          <stop offset="95%" stopColor={isolatedColor} stopOpacity={0.0} />
                         </linearGradient>
                       </defs>
                       <CartesianGrid strokeDasharray="3 3" stroke="#162947" vertical={false} />
@@ -753,51 +621,57 @@ export default function LivePage() {
                       <YAxis
                         tick={{ fill: '#7a8ca5', fontSize: 10, fontFamily: 'monospace' }}
                         tickLine={false}
-                        domain={['dataMin - 150', 'dataMax + 300']}
+                        domain={isolatedDataKey === 'kwh' ? ['dataMin - 150', 'dataMax + 300'] : ['auto', 'auto']}
                         width={70}
                         tickFormatter={(v) => `${Math.round(v)} kW`}
                       />
-                      <Tooltip content={<ForecastVsConsumedTooltip />} />
-                      <ReferenceLine
-                        y={BASELINE_TARGET_KWH}
-                        stroke="#64748b"
-                        strokeDasharray="4 4"
-                        label={{ value: 'BASELINE 9,707 kW', fill: '#94a3b8', fontSize: 9, position: 'insideBottomRight' }}
-                      />
-                      <ReferenceLine
-                        y={9950}
-                        stroke="#f59e0b"
-                        strokeDasharray="4 4"
-                        strokeWidth={1.5}
-                        label={{ value: 'WARNING 9,950 kW', fill: '#f59e0b', fontSize: 9, position: 'insideTopRight' }}
-                      />
-                      <ReferenceLine
-                        y={10450}
-                        stroke="#ef4444"
-                        strokeDasharray="3 3"
-                        strokeWidth={1.5}
-                        label={{ value: 'CRITICAL TRIP 10,450 kW', fill: '#ef4444', fontSize: 9, position: 'insideTopRight' }}
-                      />
+                      <Tooltip content={<ForecastVsConsumedTooltip activeAreaSpec={activeAreaSpec} />} />
+                      {isolatedDataKey === 'kwh' && (
+                        <>
+                          <ReferenceLine
+                            y={BASELINE_TARGET_KWH}
+                            stroke="#64748b"
+                            strokeDasharray="4 4"
+                            label={{ value: 'BASELINE 9,707 kW', fill: '#94a3b8', fontSize: 9, position: 'insideBottomRight' }}
+                          />
+                          <ReferenceLine
+                            y={9950}
+                            stroke="#f59e0b"
+                            strokeDasharray="4 4"
+                            strokeWidth={1.5}
+                            label={{ value: 'WARNING 9,950 kW', fill: '#f59e0b', fontSize: 9, position: 'insideTopRight' }}
+                          />
+                          <ReferenceLine
+                            y={10450}
+                            stroke="#ef4444"
+                            strokeDasharray="3 3"
+                            strokeWidth={1.5}
+                            label={{ value: 'CRITICAL TRIP 10,450 kW', fill: '#ef4444', fontSize: 9, position: 'insideTopRight' }}
+                          />
+                        </>
+                      )}
                       <Area
                         type="monotone"
-                        dataKey="kwh"
-                        name="Electricity Consumed"
-                        stroke="#06b6d4"
+                        dataKey={isolatedDataKey}
+                        name={activeAreaSpec && activeAreaSpec.id !== 'total' ? activeAreaSpec.title : 'Electricity Consumed'}
+                        stroke={isolatedColor}
                         strokeWidth={2.5}
                         fillOpacity={1}
                         fill="url(#consumedPowerGradient)"
                         isAnimationActive={false}
                       />
-                      <Line
-                        type="monotone"
-                        dataKey="forecastKwh"
-                        name="ML Forecast Demand"
-                        stroke="#10b981"
-                        strokeWidth={2}
-                        strokeDasharray="5 5"
-                        dot={false}
-                        isAnimationActive={false}
-                      />
+                      {isolatedDataKey === 'kwh' && (
+                        <Line
+                          type="monotone"
+                          dataKey="forecastKwh"
+                          name="ML Forecast Demand"
+                          stroke="#10b981"
+                          strokeWidth={2}
+                          strokeDasharray="5 5"
+                          dot={false}
+                          isAnimationActive={false}
+                        />
+                      )}
                     </AreaChart>
                   </ResponsiveContainer>
                 </div>
@@ -848,8 +722,9 @@ export default function LivePage() {
                         dataKey="itLoad"
                         stackId="1"
                         stroke="#06b6d4"
+                        strokeWidth={selectedArea === 'it' ? 2.5 : 1.5}
                         fill="#06b6d4"
-                        fillOpacity={0.8}
+                        fillOpacity={!selectedArea || selectedArea === 'total' || selectedArea === 'it' ? 0.8 : 0.18}
                         isAnimationActive={false}
                       />
                       <Area
@@ -857,8 +732,9 @@ export default function LivePage() {
                         dataKey="coolingLoad"
                         stackId="1"
                         stroke="#3b82f6"
+                        strokeWidth={selectedArea === 'cooling' ? 2.5 : 1.5}
                         fill="#3b82f6"
-                        fillOpacity={0.8}
+                        fillOpacity={!selectedArea || selectedArea === 'total' || selectedArea === 'cooling' ? 0.8 : 0.18}
                         isAnimationActive={false}
                       />
                       <Area
@@ -866,8 +742,9 @@ export default function LivePage() {
                         dataKey="supportLoad"
                         stackId="1"
                         stroke="#8b5cf6"
+                        strokeWidth={selectedArea === 'support' ? 2.5 : 1.5}
                         fill="#8b5cf6"
-                        fillOpacity={0.8}
+                        fillOpacity={!selectedArea || selectedArea === 'total' || selectedArea === 'support' ? 0.8 : 0.18}
                         isAnimationActive={false}
                       />
                     </AreaChart>

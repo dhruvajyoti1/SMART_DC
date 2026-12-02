@@ -16,7 +16,7 @@ import rateLimit from "express-rate-limit";
  */
 export const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 100,                 // limit each IP to 100 requests per window
+  max: 1000,                // allows continuous 3s SCADA polling (~300/15m) + UI/analytics requests
   standardHeaders: true,    // Return rate limit info in RateLimit-* headers
   legacyHeaders: false,     // Disable X-RateLimit-* headers
   message: {
@@ -26,13 +26,12 @@ export const apiLimiter = rateLimit({
 });
 
 /**
- * Stricter limiter for ML inference endpoints.
- * Each ML prediction triggers a Python model inference which is CPU-intensive.
- * Applied per-route in the analysis and live route files.
+ * Stricter limiter for manual ML inference endpoints (What-If Simulation).
+ * Each ML prediction triggers a Python model inference.
  */
 export const inferenceLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 30,                  // 30 inference requests per 15 min per IP
+  max: 120,                 // 120 manual inference requests per 15 min per IP
   standardHeaders: true,
   legacyHeaders: false,
   message: {

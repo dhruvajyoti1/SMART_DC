@@ -3,7 +3,6 @@ import apiClient from '../api/apiClient.js';
 import AnomalyBadge from '../components/AnomalyBadge.jsx';
 import {
   SlidersIcon,
-  ZapIcon,
   GaugeIcon,
   PlayIcon,
   RefreshCwIcon,

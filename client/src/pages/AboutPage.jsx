@@ -1,13 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import {
   LayersIcon,
-  ZapIcon,
-  ServerRackIcon,
-  ActivityIcon,
-  BarChartIcon,
-  SlidersIcon,
-  DatabaseIcon,
-  CheckCircleIcon
 } from '../components/Icons.jsx';
 
 const STACK = [
@@ -69,8 +62,8 @@ export default function AboutPage() {
 
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 font-mono text-xs">
           <div className="p-3 rounded-lg bg-[#07101f] border border-[#13243d]">
-            <span className="text-[10px] uppercase font-bold text-slate-400 block mb-1">Facility Name</span>
-            <span className="text-slate-100 font-bold">Iowa Hyperscale DC-01</span>
+            <span className="text-[10px] uppercase font-bold text-slate-400 block mb-1">Telemetry Adapter</span>
+            <span className="text-slate-100 font-bold">Pluggable BMS / SCADA</span>
           </div>
           <div className="p-3 rounded-lg bg-[#07101f] border border-[#13243d]">
             <span className="text-[10px] uppercase font-bold text-slate-400 block mb-1">Grid Interconnection</span>

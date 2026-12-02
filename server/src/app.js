@@ -13,22 +13,25 @@ import { apiLimiter } from "./middleware/rateLimit.middleware.js";
 import liveRoutes from "./routes/liveRoutes.js";
 import analysisRoutes from "./routes/analysisRoutes.js";
 import analyticsRoutes from "./routes/analyticsRoutes.js";
-import logger from "./config/logger.js";
 
 const app = express();
+
+// Trust first proxy when deployed behind Nginx / Docker / cloud load balancers
+app.set("trust proxy", 1);
 
 // --------------- Global Middleware ---------------
 
 // Security headers (XSS, clickjacking, MIME-sniffing, etc.)
 app.use(helmet());
 
+const corsOrigins = process.env.CORS_ORIGIN
+  ? process.env.CORS_ORIGIN.split(",").map((s) => s.trim()).filter(Boolean)
+  : ["http://localhost:5173", "http://localhost:3000"];
+
 // CORS — configurable via environment variable, defaults to local dev origins
 app.use(
   cors({
-    origin: process.env.CORS_ORIGIN?.split(",") || [
-      "http://localhost:5173",
-      "http://localhost:3000",
-    ],
+    origin: corsOrigins.length ? corsOrigins : ["http://localhost:5173", "http://localhost:3000"],
   })
 );
 

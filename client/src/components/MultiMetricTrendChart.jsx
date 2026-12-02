@@ -364,7 +364,13 @@ export default function MultiMetricTrendChart() {
               domain={activeMetric.yDomain}
               ticks={activeMetric.yTicks}
               width={65}
-              tickFormatter={(v) => `${Math.round(v)}°`}
+              tickFormatter={(v) =>
+                activeMetric.unit === '°C'
+                  ? `${Math.round(v)}°`
+                  : activeMetric.unit === 'PUE'
+                  ? v.toFixed(2)
+                  : `${Math.round(v).toLocaleString()}`
+              }
             />
 
             <Tooltip
