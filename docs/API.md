@@ -19,7 +19,7 @@ Base URL: `http://localhost:4000`
 | `GET` | `/` | Health check | None | `{"status": "ok", "service": "SmartDC-Energy Express Server"}` |
 | `GET` | `/api/live/tick` | Advance chronological simulation replay by 1 tick; returns telemetry, ML forecast, and anomaly risk. Automatically logs event to MongoDB. | None | JSON object with telemetry measurements, PUE, forecast power, and anomaly probability. |
 | `POST` | `/api/live/reset` | Reset simulation replay engine back to tick 0. | None | `{"status": "reset", "position": 0}` |
-| `GET` | `/api/live/status` | Current replay position, total ticks, and exhaustion status. | None | `{"position": 21, "total_ticks": 1122, "is_exhausted": false}` |
+| `GET` | `/api/live/status` | Current replay position, total ticks, and exhaustion status. | None | `{"position": 21, "total_ticks": 5223, "is_exhausted": false}` |
 | `GET` | `/api/live/history` | Retrieve the last 50 replayed telemetry events from MongoDB `SimulationLog`. | Query: `?limit=50` (optional) | Array of simulation log documents. |
 | `POST` | `/api/analysis/combined` | What-If dispatch simulation: runs combined energy forecast and anomaly detection on user-defined feature inputs. Audited to MongoDB. | JSON: `forecastFeatures` (25 fields) and `anomalyFeatures` (15 fields). | JSON: `forecasted_total_power_kwh`, `anomaly_status`, `anomaly_probability`. |
 | `GET` | `/api/analysis/history` | Retrieve the last 50 what-if simulation queries from MongoDB `AnalysisQuery`. | None | Array of analysis query documents. |

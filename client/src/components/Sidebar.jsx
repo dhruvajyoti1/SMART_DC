@@ -7,7 +7,6 @@ import {
   BarChartIcon,
   SlidersIcon,
   LayersIcon,
-  ShieldLockIcon,
   ZapIcon
 } from './Icons.jsx';
 
@@ -26,7 +25,7 @@ const NAV_ITEMS = [
 
 export default function Sidebar() {
   const [expanded, setExpanded] = useState(false);
-  const { operator, logout } = useAuth();
+  const { logout } = useAuth();
   const { isRunning } = useTelemetry();
 
   const linkClass = (isActive) =>
@@ -88,27 +87,8 @@ export default function Sidebar() {
         ))}
       </nav>
 
-      {/* ── Bottom Section: Active Operator & Disconnect ─────────────── */}
+      {/* ── Bottom Section: Disconnect & Loop Status ─────────────────── */}
       <div className="border-t border-[#162744] py-3 space-y-1.5 flex-shrink-0 bg-[#060c18]">
-        {/* Active Operator Badge */}
-        <div className="mx-2 p-2 rounded-lg bg-[#0b162c] border border-[#162744]">
-          <div className="flex items-center gap-2.5">
-            <div className="w-7 h-7 rounded bg-cyan-950 border border-cyan-500/40 flex items-center justify-center text-cyan-400 flex-shrink-0 font-mono font-bold text-xs">
-              <ShieldLockIcon className="w-4 h-4 text-cyan-400" />
-            </div>
-            {expanded && (
-              <div className="overflow-hidden whitespace-nowrap font-mono text-[10px] leading-tight animate-fade-in min-w-0">
-                <span className="text-slate-200 font-bold block truncate">
-                  {operator?.operatorId || 'OPERATOR'}
-                </span>
-                <span className="text-cyan-400 text-[9px] block truncate">
-                  {operator?.accessLevel || 'L2-Operator'}
-                </span>
-              </div>
-            )}
-          </div>
-        </div>
-
         {/* Disconnect Workstation Button */}
         <button
           onClick={logout}

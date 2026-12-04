@@ -23,10 +23,17 @@ export async function getTick(req, res, next) {
     // don't block the response on a DB write
     SimulationLog.create({
       timestamp: new Date(result.timestamp),
+      totalPowerKwh: result.total_power_kwh,
       forecastedTotalPowerKwh: result.forecasted_total_power_kwh,
       anomalyStatus: result.anomaly_status,
       anomalyProbability: result.anomaly_probability,
       position: result.position,
+      pue: result.pue,
+      itLoadKwh: result.it_load_kwh,
+      coolingLoadKwh: result.cooling_load_kwh,
+      supportLoadKwh: result.support_load_kwh,
+      serverInletTempC: result.server_inlet_temp_c,
+      chilledWaterTempC: result.chilled_water_temp_c,
     }).catch((err) => logger.warn("Failed to log simulation tick: %s", err.message));
 
     res.json(result);
@@ -79,11 +86,12 @@ export async function getStatus(req, res, next) {
 
 /**
  * GET /api/live/history
- * Returns the last 100 simulation ticks logged to MongoDB.
+ * Returns the most recent simulation ticks logged to MongoDB (default 50, max 100).
  */
 export async function getHistory(req, res, next) {
   try {
-    const logs = await SimulationLog.find().sort({ createdAt: -1 }).limit(100);
+    const limit = Math.max(1, Math.min(Number(req.query.limit) || 50, 100));
+    const logs = await SimulationLog.find().sort({ createdAt: -1 }).limit(limit);
     res.json(logs);
   } catch (err) {
     return next(new AppError("History unavailable (database issue)", 503));

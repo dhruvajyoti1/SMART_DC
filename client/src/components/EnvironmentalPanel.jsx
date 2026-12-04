@@ -190,15 +190,16 @@ export default function EnvironmentalPanel({ envData }) {
       min: 10,
       max: 40,
       zones: [
-        { max: 25, color: '#10b981', label: 'Optimal Inlet' },
+        { max: 18, color: '#f59e0b', label: 'Sub-Optimal (<18°C)' },
+        { max: 27, color: '#10b981', label: 'Optimal Inlet' },
         { max: 30, color: '#f59e0b', label: 'Elevated Heat' },
         { max: 40, color: '#ef4444', label: 'Thermal Risk' },
       ],
-      designRange: '18–25°C (Cold Aisle Target)',
+      designRange: '18–27°C (ASHRAE A1 Target)',
       trend: ambientTrend, // correlated with ambient
-      statusText: serverInletTemp <= 25
-        ? 'Cold aisle inlet maintained below 25°C; server fan speeds and compute thermal throttling minimized.'
-        : 'Rack inlet above target; CRAC blowers running at elevated RPM, adding auxiliary cooling electricity.',
+      statusText: serverInletTemp >= 18 && serverInletTemp < 27
+        ? 'Cold aisle inlet within 18–27°C ASHRAE A1 envelope; server fan speeds and compute thermal throttling minimized.'
+        : 'Rack inlet outside nominal 18–27°C envelope; CRAC thermal regulation active.',
     },
     {
       icon: SnowflakeIcon,
@@ -206,18 +207,18 @@ export default function EnvironmentalPanel({ envData }) {
       tag: 'TT-CWS-01',
       value: chilledWaterTemp,
       unit: '°C',
-      min: 4,
-      max: 22,
+      min: 10,
+      max: 28,
       zones: [
-        { max: 14, color: '#10b981', label: 'Normal Supply' },
-        { max: 18, color: '#f59e0b', label: 'Reduced Delta-T' },
-        { max: 22, color: '#ef4444', label: 'Insufficient Cooling' },
+        { max: 14.5, color: '#f59e0b', label: 'Low Supply' },
+        { max: 24.5, color: '#10b981', label: 'Normal Supply' },
+        { max: 28, color: '#ef4444', label: 'Elevated Loop' },
       ],
-      designRange: '7–12°C (Chiller Loop)',
+      designRange: '14.5–24.5°C (Chiller Loop)',
       trend: ambientTrend === 'rising' ? 'rising' : 'steady',
-      statusText: chilledWaterTemp <= 14
-        ? 'Chiller plant operating at optimal thermodynamic COP (Coefficient of Performance).'
-        : 'Elevated supply water temperature lowers heat rejection rate and increases compressor energy draw.',
+      statusText: chilledWaterTemp >= 14.5 && chilledWaterTemp <= 24.5
+        ? 'Chiller plant operating within normal 14.5–24.5°C supply envelope.'
+        : 'Chilled water supply outside nominal 14.5–24.5°C loop envelope.',
     },
     {
       icon: DropletIcon,

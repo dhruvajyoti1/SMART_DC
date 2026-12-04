@@ -58,10 +58,6 @@ export default function TopBar() {
             <h1 className="text-sm font-bold text-slate-100 tracking-wide truncate">
               {meta.title}
             </h1>
-            <span className="hidden lg:inline-flex items-center gap-1 text-[10px] font-mono text-emerald-400 bg-emerald-950/50 border border-emerald-500/30 px-1.5 py-0.5 rounded">
-              <span className={`w-1.5 h-1.5 rounded-full ${isRunning ? 'bg-emerald-400 animate-pulse' : 'bg-slate-400'}`} />
-              {isRunning ? 'SCADA STREAMING' : 'STREAM PAUSED'}
-            </span>
           </div>
           <p className="text-[10px] text-slate-400 font-mono tracking-tight truncate hidden sm:block">
             {operator?.facilityId || 'PRIMARY-DC-01'} &gt; {meta.subsystem}
@@ -112,16 +108,25 @@ export default function TopBar() {
           </div>
         </div>
 
-        {/* Lock Workstation / Disconnect Operator */}
+        {/* Active Operator Badge (click to lock/disconnect) */}
         <div className="w-px h-6 bg-[#162744] hidden sm:block" />
 
         <button
           onClick={logout}
-          title="Lock Workstation & Return to SCADA Access Portal"
-          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#0e1c31] hover:bg-red-500/15 border border-[#1d3353] hover:border-red-500/30 text-slate-300 hover:text-red-300 text-[11px] font-mono transition-all group"
+          title="Click to Lock Workstation & Return to Login"
+          className="flex items-center gap-2 px-2.5 py-1 rounded-lg bg-[#0b162c] hover:bg-red-500/10 border border-[#162744] hover:border-red-500/30 transition-all group text-left"
         >
-          <ShieldLockIcon className="w-3.5 h-3.5 text-cyan-400 group-hover:text-red-400 transition-colors" />
-          <span className="hidden md:inline font-semibold">Lock Station</span>
+          <div className="w-6 h-6 rounded bg-cyan-950/80 border border-cyan-500/30 flex items-center justify-center text-cyan-400 group-hover:text-red-400 flex-shrink-0">
+            <ShieldLockIcon className="w-3.5 h-3.5" />
+          </div>
+          <div className="hidden md:block font-mono leading-tight">
+            <span className="text-[11px] font-bold text-slate-200 group-hover:text-red-200 block">
+              {operator?.operatorId || 'OP-8492'}
+            </span>
+            <span className="text-[9px] text-cyan-400/90 group-hover:text-red-300 block">
+              {operator?.accessLevel || 'L2-Operator'}
+            </span>
+          </div>
         </button>
       </div>
     </header>

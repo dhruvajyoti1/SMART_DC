@@ -48,6 +48,10 @@ export default function LoginPage() {
       setError('Operator credentials required: Please enter operator email and password.');
       return;
     }
+    if (password.trim() !== 'scada-secure-2026' || mfaCode.trim() !== '749210') {
+      setError('Invalid operator passkey or MFA code for demo workstation.');
+      return;
+    }
     setError('');
 
     login({
@@ -65,9 +69,6 @@ export default function LoginPage() {
   return (
     <div className="min-h-screen w-full flex flex-col items-center justify-center grid-pattern bg-[#050b14] text-slate-100 p-4 font-sans select-none">
       <div className="w-full max-w-xl control-panel bg-[#081224] border border-[#162744] rounded-2xl shadow-2xl relative overflow-hidden my-6">
-
-        {/* Top SCADA Security Stripe */}
-        <div className="h-1.5 bg-gradient-to-r from-cyan-500 via-emerald-400 to-cyan-500"></div>
 
         <div className="p-8">
           {/* Station Security Header */}

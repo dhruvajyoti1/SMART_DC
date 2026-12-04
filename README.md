@@ -114,22 +114,22 @@ flowchart TD
 
 ### Features
 
-1. **Real-Time SCADA Operations**: 35-frame initial window bootstrap (`/api/live/bootstrap`) followed by continuous 3-second telemetry polling, displaying electricity consumed, ML demand forecast, IT vs. cooling allocation, and live PUE.
-2. **Interactive Equipment Domains**: Click-to-isolate load breakdown via `LoadBreakdownCard` — IT Equipment (~78%), Cooling Systems (~18.5%), and Power Distribution (~3.5%) — dynamically filtering the forecasting charts and tooltips.
-3. **Multi-Mode Telemetry Curves**: High-resolution area and bar charts with `15 Frames`, `30 Frames`, and `All` window switching, tracking demand vs. forecast, residual error margins, and anomaly trip risk probabilities.
-4. **BMS Environmental Monitor**: ISA-18.2 severity-calibrated gauges tracking ambient air, server inlet temperature (ASHRAE A1), chilled water, and static plenum pressure.
+1. **Real-Time SCADA Operations**: 35-frame initial window bootstrap (`/api/live/bootstrap`) followed by continuous 3-second telemetry polling across **5,223** consecutive 1-hour test ticks, comparing real measured `total_power_kwh` against XGBoost `forecasted_total_power_kwh` with live PUE & animated trip security indicators.
+2. **Interactive Equipment Domains**: Click-to-isolate load breakdown via `LoadBreakdownCard` — IT Equipment, Cooling Systems, and Power Distribution (dataset 3-year mean: 81.7% IT, 16.3% Cooling, 2.0% Support; mean PUE 1.23) — dynamically filtering the forecasting charts and tooltips.
+3. **Multi-Mode Telemetry Curves**: High-resolution area and bar charts with `15 Frames`, `30 Frames`, and `All` window switching, synchronized to `9,707.7 kW` Nominal, `9,950 kW` Warning, and `10,450 kW` Critical Trip thresholds.
+4. **BMS Environmental Monitor**: ISA-18.2 severity-calibrated gauges tracking ambient air, server inlet temperature (ASHRAE A1 `18–27°C`), chilled water (`14.5–24.5°C`), and static plenum pressure.
 5. **What-If Plant Dispatch Lab**: Interactive scenario simulator with pre-configured presets (*Nominal Baseline*, *Peak Summer Heatwave*, *AI Training Surge*, *Cool Night Off-Peak*).
-6. **Sequence of Events (SOE) Historian**: Chronological event log (embedded in the Live Operations page) displaying ML-classified thermal/load events from MongoDB with severity filtering.
+6. **Sequence of Events (SOE) Historian**: Chronological event log (embedded in the Live Operations page) displaying ML-classified thermal/load events from MongoDB (`SimulationLog`) with severity filtering.
 
 ### UI Pages
 
 | Page | Route | Description |
 | :--- | :--- | :--- |
-| **Login Gate** | `/access` | Simulated DCS workstation login with facility selection and 1-click quick entry for evaluation. |
+| **Login Gate** | `/access` | Simulated DCS workstation login with credential/MFA check, facility selection, and 1-click quick entry. |
 | **Live Operations** | `/` | Real-time SCADA console with telemetry stream, equipment load breakdown, trend curves, environmental gauges, and embedded SOE historian panel. |
 | **What-If Dispatch** | `/whatif` | Interactive scenario simulator for hypothetical load/weather dispatch analysis. |
-| **Analytics** | `/analytics` | Model performance benchmarks, feature importances, confusion matrix, and 365-day seasonal trend envelope. |
-| **DCS Architecture** | `/dashboard` | System architecture, ML pipeline stages, technology stack, and facility topology overview. |
+| **Analytics** | `/analytics` | Model performance benchmarks, feature importances (`0–1` scale), confusion matrix, and 365-day seasonal trend envelope. |
+| **DCS Architecture** | `/dashboard` | System architecture topology diagram (`architecture.jpg`), ML pipeline stages, technology stack, and facility overview. |
 
 ---
 
@@ -172,17 +172,20 @@ flowchart TD
 
 ### Training Methodology
 
-- **Forecasting (Regression)**: 80/20 **chronological** train/test split (first 80% of timestamped data for training, last 20% for testing) — preserves temporal causality and prevents future data leakage.
-- **Anomaly Detection (Classification)**: 80/20 **stratified-random** split (`stratify=y`) — maintains the 95:5 class ratio in both train and test sets.
+- **Chronological 80/20 Split (`setup_models.py` / Live API)**: Both forecasting and anomaly detection models served by the live API use the same **80/20 chronological split** (`5,223` consecutive 1-hour test ticks), preserving temporal causality and enabling uninterrupted 1-hour simulation replay.
+- **Notebook Benchmarks (`ml-pipeline/results/*.json`)**: The research notebooks evaluate forecasting on an 80/20 chronological split and anomaly detection on an 80/20 stratified-random split (`stratify=y`), plus 5-fold `TimeSeriesSplit` CV (mean $R^2 = 0.8908$).
 - **Feature Leakage Prevention**: Forecasting strictly excludes concurrent load breakdown columns (`it_load_kwh`, `cooling_load_kwh`, `support_load_kwh`, `pue`) to prevent target leakage. Anomaly detection deliberately includes them because classifying physical plant state requires knowing the current load distribution.
 
-### 1. Electricity Demand Forecasting (`total_power_kwh`)
+### 1. 1-Hour-Ahead Electricity Demand Forecasting (`total_power_kwh`)
 
-| Model | MAE (kWh) | RMSE (kWh) | $R^2$ | MAPE (%) | Status |
+| Model / Baseline | MAE (kWh) | RMSE (kWh) | $R^2$ | MAPE (%) | Status |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **XGBoost** | **130.91** | **164.20** | **0.8945** | **1.37** | ✅ Deployed |
-| LightGBM | 132.22 | 164.95 | 0.8935 | 1.39 | Baseline comparison |
-| LSTM Neural Network | 167.48 | 209.26 | 0.8286 | 1.75 | Baseline comparison |
+| Persistence (`lag_1h` only) | 192.36 | 255.89 | 0.7466 | 2.01 | Naive baseline |
+| XGBoost Ablation (no `lag_1h`, 24 feat.) | 159.40 | 201.78 | 0.8424 | 1.65 | Ablation |
+| **XGBoost (`setup_models.py`)** | **138.10** | **174.42** | **0.8823** | **1.44** | ✅ Deployed (Live API) |
+| XGBoost (`forecast_results.json`) | 130.91 | 164.20 | 0.8945 | 1.37 | Notebook benchmark |
+| LightGBM (`forecast_results.json`) | 132.22 | 164.95 | 0.8935 | 1.39 | Baseline comparison |
+| LSTM Neural Network (untuned) | 167.48 | 209.26 | 0.8286 | 1.75 | Baseline comparison |
 
 **Top 5 Feature Importances (XGBoost)**: `lag_1h` (59.4%), `lag_168h` (17.4%), `lag_24h` (4.6%), `hour_cos` (4.1%), `hour_sin` (3.0%)
 
@@ -190,10 +193,11 @@ flowchart TD
 
 | Model | Precision | Recall | $F_1$ | Accuracy | ROC-AUC | Status |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Random Forest** | **0.9962** | **0.9924** | **0.9943** | **99.94%** | **0.9999** | ✅ Deployed |
-| Isolation Forest | 0.1559 | 0.1742 | 0.1646 | 82.00% | 0.7207 | Baseline comparison |
+| **Random Forest (Chronological, Live API)** | **1.0000** | **0.9941** | **0.9970** | **99.98%** | **1.0000** | ✅ Deployed (Live API) |
+| Random Forest (`anomaly_results.json`) | 0.9962 | 0.9924 | 0.9943 | 99.94% | 0.9999 | Notebook (Stratified) |
+| Isolation Forest (Normal-only, `contam=0.05`) | 0.0550 | 0.2722 | 0.0915 | 82.52% | 0.6778 | Unsupervised baseline |
 
-**Confusion Matrix (Random Forest)**: TP = 262, FP = 1, FN = 2, TN = 4,991
+**Confusion Matrix (`anomaly_results.json`)**: TP = 262, FP = 1, FN = 2, TN = 4,991
 
 > [!NOTE]
 > The near-perfect Random Forest metrics (F₁ = 0.994) reflect the synthetic nature of the dataset — failure labels are rule-based injections that produce clean decision boundaries. Real-world anomaly detection on noisy sensor data would yield lower metrics. The naïve baseline accuracy (always predicting "normal") is 94.97%, confirming that the model adds genuine discriminative value beyond the class imbalance.
@@ -205,9 +209,10 @@ flowchart TD
 ```
 SmartDC-Energy/
 ├── client/                               # React 18 + Vite Frontend
+│   ├── public/architecture.jpg           # 3-Tier system architecture diagram
 │   ├── src/
 │   │   ├── api/apiClient.js              # Axios instance (/api baseURL)
-│   │   ├── components/                   # SCADA UI components (Gauges, Charts, Panels)
+│   │   ├── components/                   # SCADA UI components (Charts, Panels, TopBar, Sidebar)
 │   │   ├── context/                      # AuthContext & TelemetryContext (3s poll loop)
 │   │   ├── pages/                        # LivePage, AnalyticsPage, WhatIfPage, LoginPage, AboutPage
 │   │   ├── App.jsx                       # Authenticated layout & routes
@@ -234,8 +239,9 @@ SmartDC-Energy/
 │
 ├── ml-service/                           # FastAPI ML Inference Microservice
 │   ├── routers/                          # forecast, anomaly, combined, simulation, analytics
+│   ├── tests/test_api.py                 # 8-test FastAPI API test suite (httpx.ASGITransport)
 │   ├── inference_service.py              # Prediction handler & ASHRAE limit evaluator
-│   ├── model_loader.py                   # In-memory singleton artifact loader (6 .pkl files)
+│   ├── model_loader.py                   # In-memory singleton artifact loader (7 .pkl files)
 │   ├── simulation_engine.py              # Thread-safe chronological telemetry adapter engine
 │   ├── schemas.py                        # Pydantic request/response schemas
 │   ├── main.py                           # App entry point with startup sanity check
@@ -256,6 +262,7 @@ SmartDC-Energy/
 │   ├── CONFIGURATION.md                  # Environment variables & rate limiting reference
 │   └── TROUBLESHOOTING.md               # Quick diagnosis matrix & runtime solutions
 │
+├── .github/workflows/ci.yml              # GitHub Actions CI (Express tests, ML tests, Vite build)
 ├── setup_models.py                       # 1-command local model generator (~3 seconds)
 ├── docker-compose.yml                    # Full-stack container orchestration
 ├── .gitignore                            # Excludes .pkl models, .env, node_modules, venv
@@ -401,11 +408,15 @@ The application includes a simulated DCS workstation login gate to emulate indus
 ## 🧪 Testing & Verification
 
 ```bash
-# Backend unit & integration tests (Node.js built-in test runner):
+# FastAPI ML microservice API tests (8/8 tests):
+cd ml-service
+python -m unittest discover -s tests -v
+
+# Backend unit & integration tests (Node.js built-in test runner, 6/6 tests):
 cd server
 npm test
 
-# Frontend production build verification (905 modules):
+# Frontend production build verification (904 modules):
 cd client
 npm run build
 

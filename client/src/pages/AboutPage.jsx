@@ -1,13 +1,16 @@
 import { useNavigate } from 'react-router-dom';
 import {
   LayersIcon,
+  ActivityIcon,
+  BarChartIcon,
+  ZapIcon,
 } from '../components/Icons.jsx';
 
 const STACK = [
-  { tech: 'ML Microservice', role: 'Inference Engine', desc: 'FastAPI, XGBoost, Scikit-learn, Pandas (Port 8000)' },
-  { tech: 'Backend SCADA API', role: 'Telemetry Historian', desc: 'Node.js, Express, MongoDB Atlas, REST (Port 4000)' },
-  { tech: 'Operator HMI Client', role: 'DCS Frontend', desc: 'React 18, Vite, Tailwind CSS, Recharts' },
-  { tech: 'Facility Infrastructure', role: 'Compute & Grid', desc: 'Docker Containerized, 34.5kV Substation Emulation' }
+  { tech: 'ML Microservice', role: 'Inference Engine', desc: 'FastAPI, XGBoost, Scikit-learn, Pandas (Port 8000)', icon: BarChartIcon },
+  { tech: 'Backend SCADA API', role: 'Telemetry Historian', desc: 'Node.js, Express, MongoDB, REST (Port 4000)', icon: ActivityIcon },
+  { tech: 'Operator HMI Client', role: 'DCS Frontend', desc: 'React 18, Vite, Tailwind CSS, Recharts', icon: LayersIcon },
+  { tech: 'Facility Infrastructure', role: 'Compute & Grid', desc: 'Docker Containerized, 34.5kV Substation Emulation', icon: ZapIcon }
 ];
 
 const ML_TASKS = [
@@ -27,7 +30,7 @@ const PIPELINE_STAGES = [
   { step: '01', title: 'Sensor Telemetry Ingestion', desc: 'Psychrometric & electrical telemetry streams polled at 3000ms intervals.' },
   { step: '02', title: 'Feature Preprocessing', desc: 'Fourier cyclical transforms (sin/cos of hour/month) & rolling statistics.' },
   { step: '03', title: 'Dual Model Inference', desc: 'Simultaneous regression (XGBoost) and classification (Random Forest) via FastAPI.' },
-  { step: '04', title: 'Alarm Trip Enunciation', desc: 'Dynamic thresholding against warning (10,000 kW) and critical trip (10,500 kW) limits.' },
+  { step: '04', title: 'Alarm Trip Enunciation', desc: 'Dynamic thresholding against warning (9,950 kW) and critical trip (10,450 kW) limits.' },
   { step: '05', title: 'MongoDB Historian Archive', desc: 'Permanent sequence of events (SOE) storage for post-incident audit.' },
   { step: '06', title: 'DCS Operator Interface', desc: 'Sub-second rendering of telemetry curves, annunciator bays, and dispatch tools.' },
 ];
@@ -74,8 +77,8 @@ export default function AboutPage() {
             <span className="text-slate-100 font-bold">15.0 MW (Peak 18 MW)</span>
           </div>
           <div className="p-3 rounded-lg bg-[#07101f] border border-[#13243d]">
-            <span className="text-[10px] uppercase font-bold text-slate-400 block mb-1">Target Baseline</span>
-            <span className="text-emerald-400 font-bold">~9.7 MW (PUE 1.15)</span>
+            <span className="text-[10px] uppercase font-bold text-slate-400 block mb-1">Dataset Avg Baseline</span>
+            <span className="text-emerald-400 font-bold">~9.06 MW (PUE 1.23)</span>
           </div>
         </div>
       </div>
@@ -129,6 +132,17 @@ export default function AboutPage() {
             </div>
           ))}
         </div>
+
+        <div className="mt-5 rounded-lg bg-[#07101f] border border-[#13243d] p-4">
+          <div className="text-[10px] font-mono uppercase tracking-wider text-slate-400 mb-3">
+            System Architecture Topology
+          </div>
+          <img
+            src="/architecture.jpg"
+            alt="SmartDC-Energy 3-Tier System Architecture"
+            className="w-full max-h-[380px] object-contain rounded-md mx-auto"
+          />
+        </div>
       </div>
 
       {/* ── Technology Stack Architecture ─────────────────────────────── */}
@@ -137,15 +151,25 @@ export default function AboutPage() {
           Industrial Technology Stack
         </h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
-          {STACK.map((item, idx) => (
-            <div key={idx} className="p-4 rounded-lg bg-[#07101f] border border-[#13243d]">
-              <span className="text-[9px] font-mono uppercase tracking-wider text-cyan-400 font-bold block mb-1">
-                {item.role}
-              </span>
-              <h3 className="text-xs font-bold text-slate-100 font-mono">{item.tech}</h3>
-              <p className="text-[11px] text-slate-400 mt-1 font-sans leading-tight">{item.desc}</p>
-            </div>
-          ))}
+          {STACK.map((item, idx) => {
+            const StackIcon = item.icon;
+            return (
+              <div key={idx} className="p-4 rounded-lg bg-[#07101f] border border-[#13243d] flex flex-col gap-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[9px] font-mono uppercase tracking-wider text-cyan-400 font-bold">
+                    {item.role}
+                  </span>
+                  <div className="w-7 h-7 rounded-md bg-[#0e1c31] border border-[#1a2d47] flex items-center justify-center text-slate-300 flex-shrink-0">
+                    <StackIcon className="w-4 h-4" />
+                  </div>
+                </div>
+                <div>
+                  <h3 className="text-xs font-bold text-slate-100 font-mono">{item.tech}</h3>
+                  <p className="text-[11px] text-slate-400 mt-1 font-sans leading-tight">{item.desc}</p>
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
 

@@ -26,7 +26,7 @@ export default function LoadBreakdownCard({ loadData, trend, selectedArea = null
       id: 'it',
       label: 'IT Equipment (Compute)',
       sublabel: 'Servers, GPUs, Storage, Blade Racks',
-      role: 'Largest consumer (~78%). Compute workloads generate thermal heat driving cooling demands.',
+      role: 'Primary compute load. Workloads generate thermal heat driving cooling demand.',
       value: itLoad,
       pct: ((itLoad / total) * 100).toFixed(1),
       color: '#06b6d4',     // cyan
@@ -37,7 +37,7 @@ export default function LoadBreakdownCard({ loadData, trend, selectedArea = null
       id: 'cooling',
       label: 'Cooling Infrastructure (CRAC)',
       sublabel: 'CRAC Units, Chillers, Pumps, Cold Aisle Fans',
-      role: 'Thermal management (~18.5%). Fluctuates dynamically with IT heat output and ambient weather.',
+      role: 'Thermal management load. Fluctuates dynamically with IT heat output and ambient weather.',
       value: coolingLoad,
       pct: ((coolingLoad / total) * 100).toFixed(1),
       color: '#3b82f6',     // blue
@@ -48,7 +48,7 @@ export default function LoadBreakdownCard({ loadData, trend, selectedArea = null
       id: 'support',
       label: 'Support & Distribution',
       sublabel: 'UPS Battery Banks, Switchgear, PDU Overhead',
-      role: 'Power delivery (~3.5%). Inverter conversion efficiency and power factor conditioning.',
+      role: 'Power delivery overhead. Inverter conversion efficiency and power factor conditioning.',
       value: supportLoad,
       pct: ((supportLoad / total) * 100).toFixed(1),
       color: '#8b5cf6',     // violet

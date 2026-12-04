@@ -26,7 +26,11 @@ export async function getCombined(req, res, next) {
   } catch (err) {
     const status = err.response?.status;
     if (status && status >= 400 && status < 500) {
-      return next(new AppError(err.response?.data?.detail || "Invalid ML request payload", status));
+      const rawDetail = err.response?.data?.detail;
+      const message = Array.isArray(rawDetail)
+        ? rawDetail.map((d) => `${(d.loc || []).join(".")}: ${d.msg}`).join("; ")
+        : rawDetail || "Invalid ML request payload";
+      return next(new AppError(message, status));
     }
     return next(new AppError("ML service unavailable", 502));
   }

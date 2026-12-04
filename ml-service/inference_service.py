@@ -40,15 +40,17 @@ def predict_anomaly(features: dict) -> dict:
     else:
         power_risk = max(0.008, 0.03 * (total_power / 9707.71))
 
-    # 2. ASHRAE TC 9.9 Thermal Limits (Server Inlet: standard < 24.0°C, caution > 27.0°C, critical > 30.0°C)
+    # 2. ASHRAE TC 9.9 Thermal Limits (Server Inlet: optimal 18.0-27.0°C, caution >= 27.0°C, critical >= 30.0°C)
     inlet_temp = float(features.get("server_inlet_temp_c", 22.0))
     thermal_risk = 0.0
     if inlet_temp >= 30.0:
         thermal_risk = 0.70 + min(0.25, (inlet_temp - 30.0) * 0.1)
     elif inlet_temp >= 27.0:
         thermal_risk = 0.20 + ((inlet_temp - 27.0) / 3.0) * 0.35
+    elif inlet_temp < 18.0:
+        thermal_risk = min(0.65, 0.35 + (18.0 - inlet_temp) * 0.1)
 
-    # 3. PUE Efficiency Envelope (Nominal < 1.25, caution > 1.30, critical > 1.38)
+    # 3. PUE Efficiency Envelope (Nominal < 1.25, caution >= 1.25, critical >= 1.38)
     pue = float(features.get("pue", 1.15))
     pue_risk = 0.0
     if pue >= 1.38:

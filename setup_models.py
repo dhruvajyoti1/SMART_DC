@@ -139,9 +139,10 @@ def train_and_export():
     X_a = df[anomaly_feature_cols]
     y_a = (df["anomaly_flag"].astype(str).str.lower().isin(["failure", "1", "true"])).astype(int)
 
-    X_train_a, X_test_a, y_train_a, y_test_a = train_test_split(
-        X_a, y_a, test_size=0.2, random_state=SEED, stratify=y_a
-    )
+    # Use the same chronological 80/20 split as forecasting so simulation replay
+    # steps cleanly at strict 1-hour intervals with zero temporal leakage.
+    X_train_a, X_test_a = X_a.iloc[:split_idx], X_a.iloc[split_idx:]
+    y_train_a, y_test_a = y_a.iloc[:split_idx], y_a.iloc[split_idx:]
 
     anomaly_scaler = StandardScaler()
     X_train_a_sc = anomaly_scaler.fit_transform(X_train_a)

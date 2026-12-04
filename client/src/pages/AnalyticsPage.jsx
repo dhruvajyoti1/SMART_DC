@@ -244,6 +244,8 @@ export default function AnalyticsPage() {
                 <CartesianGrid strokeDasharray="3 3" stroke="#162947" horizontal={false} />
                 <XAxis
                   type="number"
+                  domain={[0, 1]}
+                  ticks={[0, 0.2, 0.4, 0.6, 0.8, 1]}
                   tick={{ fill: '#7a8ca5', fontSize: 10, fontFamily: 'monospace' }}
                   tickLine={false}
                 />

@@ -8,6 +8,7 @@ router = APIRouter()
 
 class SimulationTickResponse(BaseModel):
     timestamp: str
+    total_power_kwh: float | None = None
     forecasted_total_power_kwh: float
     anomaly_status: str
     anomaly_probability: float
@@ -23,28 +24,15 @@ class SimulationTickResponse(BaseModel):
     chilled_water_temp_c: float | None = None
     relative_humidity_pct: float | None = None
     under_floor_pressure_pa: float | None = None
-    note: str = "Active telemetry adapter stream (validated sensor feed)."
+    note: str = "Simulated/replayed historical data — not live facility telemetry."
 
 
-class SimulationStatus(BaseModel):
-    position: int
-    total_ticks: int
-    is_exhausted: bool
-    current_timestamp: str | None
-
-
-@router.get("/simulation/tick", response_model=SimulationTickResponse)
-def get_tick():
-    """Returns the current tick's combined prediction and real-time facility telemetry, then advances the simulation."""
-    tick = sim.simulation.get_and_advance()
-    if tick is None:
-        raise HTTPException(status_code=410, detail="Simulation exhausted — call /simulation/reset")
-
-    forecast_features, anomaly_features, ts, position, is_exhausted = tick
+def _build_tick_response(forecast_features: dict, anomaly_features: dict, ts, position: int, is_exhausted: bool) -> SimulationTickResponse:
+    """Shared helper to run combined ML inference and build a SimulationTickResponse."""
     result = svc.predict_combined(forecast_features, anomaly_features)
-
     return SimulationTickResponse(
         timestamp=str(ts),
+        total_power_kwh=round(float(anomaly_features["total_power_kwh"]), 2) if "total_power_kwh" in anomaly_features else None,
         forecasted_total_power_kwh=result["forecasted_total_power_kwh"],
         anomaly_status=result["anomaly_status"],
         anomaly_probability=result["anomaly_probability"],
@@ -63,6 +51,24 @@ def get_tick():
     )
 
 
+class SimulationStatus(BaseModel):
+    position: int
+    total_ticks: int
+    is_exhausted: bool
+    current_timestamp: str | None
+
+
+@router.get("/simulation/tick", response_model=SimulationTickResponse)
+def get_tick():
+    """Returns the current tick's combined prediction and real-time facility telemetry, then advances the simulation."""
+    tick = sim.simulation.get_and_advance()
+    if tick is None:
+        raise HTTPException(status_code=410, detail="Simulation exhausted — call /simulation/reset")
+
+    forecast_features, anomaly_features, ts, position, is_exhausted = tick
+    return _build_tick_response(forecast_features, anomaly_features, ts, position, is_exhausted)
+
+
 @router.get("/simulation/batch", response_model=list[SimulationTickResponse])
 def get_batch(count: int = 35):
     """Returns up to `count` consecutive ticks to pre-populate the telemetry window."""
@@ -73,27 +79,7 @@ def get_batch(count: int = 35):
         if tick is None:
             break
         forecast_features, anomaly_features, ts, position, is_exhausted = tick
-        result = svc.predict_combined(forecast_features, anomaly_features)
-        items.append(
-            SimulationTickResponse(
-                timestamp=str(ts),
-                forecasted_total_power_kwh=result["forecasted_total_power_kwh"],
-                anomaly_status=result["anomaly_status"],
-                anomaly_probability=result["anomaly_probability"],
-                position=position,
-                total_ticks=sim.simulation.total_ticks,
-                is_exhausted=is_exhausted,
-                pue=round(float(anomaly_features["pue"]), 3) if "pue" in anomaly_features else None,
-                it_load_kwh=round(float(anomaly_features["it_load_kwh"]), 1) if "it_load_kwh" in anomaly_features else None,
-                cooling_load_kwh=round(float(anomaly_features["cooling_load_kwh"]), 1) if "cooling_load_kwh" in anomaly_features else None,
-                support_load_kwh=round(float(anomaly_features["support_load_kwh"]), 1) if "support_load_kwh" in anomaly_features else None,
-                ambient_temp_c=round(float(anomaly_features["ambient_temp_c"]), 1) if "ambient_temp_c" in anomaly_features else None,
-                server_inlet_temp_c=round(float(anomaly_features["server_inlet_temp_c"]), 1) if "server_inlet_temp_c" in anomaly_features else None,
-                chilled_water_temp_c=round(float(anomaly_features["chilled_water_temp_c"]), 1) if "chilled_water_temp_c" in anomaly_features else None,
-                relative_humidity_pct=round(float(anomaly_features["relative_humidity_pct"]), 1) if "relative_humidity_pct" in anomaly_features else None,
-                under_floor_pressure_pa=round(float(anomaly_features["under_floor_pressure_pa"]), 1) if "under_floor_pressure_pa" in anomaly_features else None,
-            )
-        )
+        items.append(_build_tick_response(forecast_features, anomaly_features, ts, position, is_exhausted))
     if not items:
         raise HTTPException(status_code=410, detail="Simulation exhausted — call /simulation/reset")
     return items

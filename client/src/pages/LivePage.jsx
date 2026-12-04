@@ -7,7 +7,6 @@ import {
 import { useAuth } from '../context/AuthContext.jsx';
 import { useTelemetry, calculateAlarmState } from '../context/TelemetryContext.jsx';
 import AnomalyBadge from '../components/AnomalyBadge.jsx';
-import GaugeCard from '../components/GaugeCard.jsx';
 import EnvironmentalPanel from '../components/EnvironmentalPanel.jsx';
 import LoadBreakdownCard from '../components/LoadBreakdownCard.jsx';
 import {
@@ -221,37 +220,33 @@ export default function LivePage() {
       return [];
     }
 
-    return historyLog.map((row, idx) => {
-      const kwh = row.forecastedTotalPowerKwh || 0;
-      let prob = row.anomalyProbability;
-      let rawStatus = row.anomalyStatus;
-
-      // Ensure historical risk reflects load when probability is 0
-      if (!prob || prob === 0) {
-        if (kwh >= 10450) {
-          prob = Math.min(0.98, +(0.65 + ((kwh - 10450) / 1000) * 0.5).toFixed(3));
-        } else if (kwh >= 9950) {
-          prob = +(0.18 + ((kwh - 9950) / (10450 - 9950)) * (0.45 - 0.18)).toFixed(3);
-        } else if (kwh > BASELINE_TARGET_KWH) {
-          prob = +(0.03 + ((kwh - BASELINE_TARGET_KWH) / (9950 - BASELINE_TARGET_KWH)) * (0.18 - 0.03)).toFixed(3);
-        } else {
-          prob = +(Math.max(0.015, 0.03 * (kwh / BASELINE_TARGET_KWH))).toFixed(3);
-        }
-      }
-
+    return historyLog.map((row) => {
+      const kwh = row.totalPowerKwh || row.forecastedTotalPowerKwh || 0;
+      const prob = typeof row.anomalyProbability === 'number' ? row.anomalyProbability : 0;
+      const rawStatus = row.anomalyStatus;
       const computedAlarm = calculateAlarmState(kwh, rawStatus, prob);
+
+      const isThermal = typeof row.serverInletTempC === 'number' && row.serverInletTempC >= 27.0;
+      const area = isThermal || (row.coolingLoadKwh && row.coolingLoadKwh > 2000) ? 'Cooling' : 'IT Compute';
+
+      let incidentReason = 'Nominal Power Flow & Thermal Equilibrium';
+      if (computedAlarm === 'CRITICAL TRIP') {
+        incidentReason = isThermal
+          ? `Server Inlet Temp Critical (${row.serverInletTempC?.toFixed(1)}°C) / Substation Trip`
+          : 'Total Electricity Demand Exceeded 10,450 kW Trip Threshold';
+      } else if (computedAlarm === 'WARNING') {
+        incidentReason = isThermal
+          ? `Thermal Margin Caution (${row.serverInletTempC?.toFixed(1)}°C Inlet)`
+          : 'Electric Demand Approaching 9,950 kW Safety Margin';
+      }
 
       return {
         ...row,
         computedAlarm,
         adjustedKwh: kwh,
         anomalyProbability: prob,
-        incidentReason: computedAlarm === 'CRITICAL TRIP'
-          ? 'Total Electricity Demand Exceeded 10,450 kW Trip Threshold'
-          : computedAlarm === 'WARNING'
-          ? 'Electric Demand Approaching 10,000 kW Safety Margin'
-          : 'Nominal Power Flow & Thermal Equilibrium',
-        area: idx % 2 === 0 ? 'IT Compute' : 'Cooling',
+        incidentReason,
+        area,
         isCritical: computedAlarm === 'CRITICAL TRIP',
         isWarning: computedAlarm === 'WARNING',
       };
@@ -355,7 +350,7 @@ export default function LivePage() {
         <div className="p-4 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-300 text-xs font-mono flex items-center justify-between shadow-lg">
           <div className="flex items-center gap-2">
             <AlertTriangleIcon className="w-4 h-4 text-amber-400 flex-shrink-0" />
-            <span>Telemetry adapter cycle completed ({status?.total_ticks ?? '1,122'} frames ingested).</span>
+            <span>Telemetry adapter cycle completed ({status?.total_ticks ?? '5,223'} frames ingested).</span>
           </div>
           <button onClick={handleReset} className="px-3 py-1 bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 rounded text-amber-200 font-bold uppercase tracking-wider">
             Reconnect &amp; Loop Feed
@@ -376,7 +371,7 @@ export default function LivePage() {
         <div className={`control-panel rounded-xl p-4 bg-[#091426] border border-[#162947] relative ${isRunning ? 'glow-cyan' : ''} ${currentAlarm === 'CRITICAL TRIP' ? 'glow-red' : ''}`}>
           <div className="flex justify-between items-start">
             <span className="text-[10px] font-mono uppercase tracking-widest text-slate-400 font-bold">
-              1. ELECTRICITY CONSUMED
+               ELECTRICITY CONSUMED
             </span>
             <span className="text-[9px] px-1.5 py-0.5 rounded bg-[#102038] text-cyan-400 font-mono font-semibold">
               MEASURED
@@ -407,7 +402,7 @@ export default function LivePage() {
         <div className="control-panel rounded-xl p-4 bg-[#091426] border border-[#162947]">
           <div className="flex justify-between items-start">
             <span className="text-[10px] font-mono uppercase tracking-widest text-slate-400 font-bold">
-              2. ML FORECAST DEMAND
+               ML FORECAST DEMAND
             </span>
             <span className="text-[9px] px-1.5 py-0.5 rounded bg-[#102038] text-emerald-400 font-mono font-semibold">
               PREDICTED
@@ -422,7 +417,7 @@ export default function LivePage() {
           <div className="mt-1 flex items-center justify-between text-[11px] font-mono text-slate-400 border-t border-[#13243d] pt-2">
             <span>Residual Error:</span>
             <span className="text-slate-200 font-bold">
-              ±{forecastResidual} kW {forecastAccPct && <span className="text-slate-500 font-normal">({forecastAccPct}% acc)</span>}
+              ±{forecastResidual} kW
             </span>
           </div>
         </div>
@@ -431,7 +426,7 @@ export default function LivePage() {
         <div className="control-panel rounded-xl p-4 bg-[#091426] border border-[#162947]">
           <div className="flex justify-between items-start">
             <span className="text-[10px] font-mono uppercase tracking-widest text-slate-400 font-bold">
-              3. IT VS COOLING SHARE
+               IT VS COOLING SHARE
             </span>
             <span className="text-[9px] px-1.5 py-0.5 rounded bg-[#102038] text-slate-400 font-mono font-semibold">
               AREAS
@@ -442,7 +437,7 @@ export default function LivePage() {
               <span className="text-2xl font-black font-mono tracking-tight text-cyan-400">
                 {latestTick?.itLoad ? `${Math.round(latestTick.itLoad).toLocaleString()}` : '—'}
               </span>
-              <span className="text-[10px] font-mono text-slate-400 ml-1">kW IT (78%)</span>
+              <span className="text-[10px] font-mono text-slate-400 ml-1">kW IT</span>
             </div>
             <div className="text-right">
               <span className="text-2xl font-black font-mono tracking-tight text-blue-400">
@@ -457,11 +452,11 @@ export default function LivePage() {
           </div>
         </div>
 
-        {/* KPI 4: Power Usage Effectiveness (PUE) & Trip Status */}
-        <div className={`control-panel rounded-xl p-4 bg-[#091426] border border-[#162947] ${currentAlarm === 'CRITICAL TRIP' ? 'border-red-500/50 bg-red-950/20' : currentAlarm === 'WARNING' ? 'border-amber-500/50 bg-amber-950/20' : ''}`}>
+        {/* KPI 4: Power Usage Effectiveness (PUE) & Trip Security */}
+        <div className={`control-panel rounded-xl p-4 bg-[#091426] border border-[#162947] transition-colors duration-300 ${currentAlarm === 'CRITICAL TRIP' ? 'border-red-500/40 bg-red-950/15' : currentAlarm === 'WARNING' ? 'border-amber-500/40 bg-amber-950/15' : ''}`}>
           <div className="flex justify-between items-start">
             <span className="text-[10px] font-mono uppercase tracking-widest text-slate-400 font-bold">
-              4. PUE & TRIP SECURITY
+               PUE &amp; TRIP SECURITY
             </span>
             <span className="text-[9px] px-1.5 py-0.5 rounded bg-[#102038] text-slate-400 font-mono font-semibold">
               EFFICIENCY
@@ -469,18 +464,29 @@ export default function LivePage() {
           </div>
           <div className="mt-2 flex items-center justify-between">
             <div className="flex items-baseline gap-1">
-              <span className={`text-3xl font-black font-mono tracking-tight ${latestTick?.pue <= 1.3 ? 'text-emerald-400' : 'text-amber-400'}`}>
+              <span className={`text-3xl font-black font-mono tracking-tight ${latestTick?.pue <= 1.25 ? 'text-emerald-400' : latestTick?.pue < 1.38 ? 'text-amber-400' : 'text-red-400'}`}>
                 {latestTick?.pue ? latestTick.pue.toFixed(3) : '—'}
               </span>
               <span className="text-xs font-mono text-slate-400 font-bold">PUE</span>
             </div>
-            <AnomalyBadge status={currentAlarm} />
+            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#07101f] border border-[#162947]">
+              <span className={`w-2 h-2 rounded-full animate-ping absolute opacity-60 ${
+                currentAlarm === 'CRITICAL TRIP' ? 'bg-red-400' : currentAlarm === 'WARNING' ? 'bg-amber-400' : 'bg-emerald-400'
+              }`} />
+              <span className={`w-2 h-2 rounded-full relative ${
+                currentAlarm === 'CRITICAL TRIP' ? 'bg-red-400' : currentAlarm === 'WARNING' ? 'bg-amber-400' : 'bg-emerald-400'
+              }`} />
+            </div>
           </div>
           <div className="mt-1 flex items-center justify-between text-[11px] font-mono text-slate-400 border-t border-[#13243d] pt-2">
-            <span>Substation Trip Risk:</span>
-            <span className={`font-bold ${lastProb > 0.4 ? 'text-red-400' : lastProb > 0.18 ? 'text-amber-400' : 'text-emerald-400'}`}>
-              {lastProb !== undefined ? `${(lastProb * 100).toFixed(1)}%` : '—'}
-            </span>
+            <span>Substation Security:</span>
+            <div className="flex items-center gap-1.5">
+              <span className={`h-1.5 w-12 rounded-full overflow-hidden bg-[#102038] relative`}>
+                <span className={`block h-full rounded-full animate-pulse transition-all duration-500 ${
+                  currentAlarm === 'CRITICAL TRIP' ? 'w-full bg-red-400' : currentAlarm === 'WARNING' ? 'w-2/3 bg-amber-400' : 'w-1/3 bg-emerald-400'
+                }`} />
+              </span>
+            </div>
           </div>
         </div>
       </div>
@@ -595,8 +601,9 @@ export default function LivePage() {
                         <span className="flex items-center gap-1.5 text-emerald-400 font-bold">
                           <span className="w-3 h-1 bg-emerald-400 rounded-sm" /> Model Forecast
                         </span>
-                        <span className="text-amber-400 font-semibold">10,000 kW Warning Limit</span>
-                        <span className="text-red-400 font-semibold">10,450 kW Trip Limit</span>
+                        <span className="text-slate-400 font-semibold">9,707.7 kW Nominal</span>
+                        <span className="text-amber-400 font-semibold">9,950 kW Warning</span>
+                        <span className="text-red-400 font-semibold">10,450 kW Critical Trip</span>
                       </>
                     )}
                   </div>
@@ -604,7 +611,7 @@ export default function LivePage() {
 
                 <div style={{ height: activeGraphTab === 'dual' ? 260 : 360 }}>
                   <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart data={visibleTicks} margin={{ top: 10, right: 20, bottom: 0, left: 10 }}>
+                    <AreaChart data={visibleTicks} margin={{ top: 16, right: 24, bottom: 0, left: 10 }}>
                       <defs>
                         <linearGradient id="consumedPowerGradient" x1="0" y1="0" x2="0" y2="1">
                           <stop offset="5%" stopColor={isolatedColor} stopOpacity={0.35} />
@@ -621,7 +628,7 @@ export default function LivePage() {
                       <YAxis
                         tick={{ fill: '#7a8ca5', fontSize: 10, fontFamily: 'monospace' }}
                         tickLine={false}
-                        domain={isolatedDataKey === 'kwh' ? ['dataMin - 150', 'dataMax + 300'] : ['auto', 'auto']}
+                        domain={isolatedDataKey === 'kwh' ? [dataMin => Math.floor(dataMin - 150), dataMax => Math.max(10600, Math.ceil(dataMax + 150))] : ['auto', 'auto']}
                         width={70}
                         tickFormatter={(v) => `${Math.round(v)} kW`}
                       />
@@ -632,7 +639,7 @@ export default function LivePage() {
                             y={BASELINE_TARGET_KWH}
                             stroke="#64748b"
                             strokeDasharray="4 4"
-                            label={{ value: 'BASELINE 9,707 kW', fill: '#94a3b8', fontSize: 9, position: 'insideBottomRight' }}
+                            label={{ value: 'NOMINAL 9,707.7 kW', fill: '#94a3b8', fontSize: 9, position: 'insideBottomRight' }}
                           />
                           <ReferenceLine
                             y={9950}
@@ -688,13 +695,13 @@ export default function LivePage() {
                   </span>
                   <div className="flex items-center gap-4 text-[10px]">
                     <span className="flex items-center gap-1.5 text-cyan-400 font-bold">
-                      <span className="w-3 h-1 bg-cyan-400 rounded-sm" /> IT Compute (~78%)
+                      <span className="w-3 h-1 bg-cyan-400 rounded-sm" /> IT Compute
                     </span>
                     <span className="flex items-center gap-1.5 text-blue-400 font-bold">
-                      <span className="w-3 h-1 bg-blue-500 rounded-sm" /> Cooling CRAC (~18.5%)
+                      <span className="w-3 h-1 bg-blue-500 rounded-sm" /> Cooling CRAC
                     </span>
                     <span className="flex items-center gap-1.5 text-violet-400 font-bold">
-                      <span className="w-3 h-1 bg-violet-500 rounded-sm" /> Support & UPS (~3.5%)
+                      <span className="w-3 h-1 bg-violet-500 rounded-sm" /> Support &amp; UPS
                     </span>
                   </div>
                 </div>
@@ -785,9 +792,9 @@ export default function LivePage() {
                         />
                         <Tooltip content={<DeltaTooltip />} />
                         <ReferenceLine y={0} stroke="#475569" strokeWidth={1} />
-                        <ReferenceLine y={242} stroke="#f59e0b" strokeDasharray="3 3" label={{ value: '+242 kW (Warning)', fill: '#f59e0b', fontSize: 9 }} />
-                        <ReferenceLine y={742} stroke="#ef4444" strokeDasharray="3 3" label={{ value: '+742 kW (Critical Trip)', fill: '#ef4444', fontSize: 9 }} />
-                        <Bar dataKey="delta" radius={[2, 2, 0, 0]}>
+                        <ReferenceLine y={242.3} stroke="#f59e0b" strokeDasharray="3 3" label={{ value: '+242.3 kW (Warning)', fill: '#f59e0b', fontSize: 9 }} />
+                        <ReferenceLine y={742.3} stroke="#ef4444" strokeDasharray="3 3" label={{ value: '+742.3 kW (Critical Trip)', fill: '#ef4444', fontSize: 9 }} />
+                        <Bar dataKey="delta" radius={[2, 2, 0, 0]} isAnimationActive={false}>
                           {visibleTicks.map((entry, index) => {
                             const delta = entry.delta;
                             let fill = '#10b981';
@@ -806,7 +813,7 @@ export default function LivePage() {
                   <div className="flex items-center justify-between text-xs font-mono text-slate-300">
                     <span className="font-bold flex items-center gap-2">
                       <span className="w-2.5 h-2.5 rounded-full bg-red-400" />
-                      RANDOM FOREST ANOMALY TRIP PROBABILITY (%)
+                      COMPOSITE ANOMALY &amp; TRIP RISK PROBABILITY (%)
                     </span>
                     <div className="flex items-center gap-3 text-[10px]">
                       <span className="text-amber-400">18% Caution Line</span>
@@ -853,57 +860,20 @@ export default function LivePage() {
         )}
       </div>
 
-      {/* ── FACILITY POWER COMPOSITION & EFFICIENCY GAUGES ───────────────── */}
+      {/* ── FACILITY POWER COMPOSITION ─────────────────────────────────── */}
       {envData && (
-        <div className="space-y-4">
-          <LoadBreakdownCard
-            loadData={{
-              itLoad: envData.itLoad,
-              coolingLoad: envData.coolingLoad,
-              supportLoad: envData.supportLoad,
-              totalPower: envData.totalPower,
-              pue: envData.pue,
-            }}
-            trend={trendData?.power}
-            selectedArea={selectedArea}
-            onSelectArea={setSelectedArea}
-          />
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <GaugeCard
-              label="Power Usage Effectiveness"
-              tag="PUE-01"
-              value={envData.pue}
-              min={1.0}
-              max={2.0}
-              unit="PUE"
-              zones={[
-                { max: 1.2, color: '#10b981', label: 'Excellent (<1.2)' },
-                { max: 1.4, color: '#06b6d4', label: 'Standard (1.2–1.4)' },
-                { max: 1.6, color: '#f59e0b', label: 'Moderate (1.4–1.6)' },
-                { max: 2.0, color: '#ef4444', label: 'Inefficient (>1.6)' },
-              ]}
-              trend={trendData?.power === 'rising' ? 'rising' : trendData?.power === 'falling' ? 'falling' : 'steady'}
-              status="PUE = Total Facility Power / IT Equipment Power. Hyperscale target is <1.3."
-            />
-
-            <GaugeCard
-              label="ML Anomaly Trip Probability"
-              tag="RF-TRIP-01"
-              value={lastProb !== undefined ? lastProb * 100 : 0}
-              min={0}
-              max={100}
-              unit="%"
-              zones={[
-                { max: 18, color: '#10b981', label: 'Nominal (<18%)' },
-                { max: 45, color: '#f59e0b', label: 'Caution (18–45%)' },
-                { max: 100, color: '#ef4444', label: 'Critical Trip (>45%)' },
-              ]}
-              trend={trendData?.power}
-              status="Random Forest binary classifier probability for equipment surge or thermal overload."
-            />
-          </div>
-        </div>
+        <LoadBreakdownCard
+          loadData={{
+            itLoad: envData.itLoad,
+            coolingLoad: envData.coolingLoad,
+            supportLoad: envData.supportLoad,
+            totalPower: envData.totalPower,
+            pue: envData.pue,
+          }}
+          trend={trendData?.power}
+          selectedArea={selectedArea}
+          onSelectArea={setSelectedArea}
+        />
       )}
 
       {/* ── BMS ENVIRONMENTAL CONDITIONS MONITOR ──────────────────────────── */}

@@ -24,7 +24,7 @@ function ProtectedLayout() {
 
   return (
     <TelemetryProvider>
-      <div className="flex h-screen overflow-hidden bg-[var(--color-bg)] text-[var(--color-text)] scanline">
+      <div className="flex h-screen overflow-hidden bg-[var(--color-bg)] text-[var(--color-text)]">
         <Sidebar />
         <div
           className="flex flex-col flex-1 min-w-0"

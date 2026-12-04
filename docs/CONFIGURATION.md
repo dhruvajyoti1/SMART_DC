@@ -46,7 +46,7 @@ The Express gateway implements rate limiting (`server/src/middleware/rateLimit.m
 
 | Policy Name | Window | Max Requests | Scope / Applied To | Response on Limit |
 | :--- | :--- | :--- | :--- | :--- |
-| **General API Limiter** | 15 minutes | 100 requests per IP | All `/api/*` routes | HTTP 429: `{"error": "Too many requests", "detail": "Rate limit exceeded. Please try again later."}` |
-| **Inference Limiter** | 15 minutes | 30 requests per IP | `POST /api/analysis/combined` (What-If Dispatch) | HTTP 429: `{"error": "Inference rate limit exceeded", "detail": "ML model inference is resource-intensive. Please slow down requests."}` |
+| **General API Limiter** | 15 minutes | 1000 requests per IP | All `/api/*` routes | HTTP 429: `{"error": "Too many requests", "detail": "Rate limit exceeded. Please try again later."}` |
+| **Inference Limiter** | 15 minutes | 120 requests per IP | `POST /api/analysis/combined` (What-If Dispatch) | HTTP 429: `{"error": "Inference rate limit exceeded", "detail": "ML model inference is resource-intensive. Please slow down requests."}` |
 
 Standard headers (`RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`) are included on all responses.

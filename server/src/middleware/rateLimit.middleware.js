@@ -5,8 +5,8 @@
  * by excessive requests (accidental polling loops, bot abuse, etc.).
  *
  * Two tiers:
- *   apiLimiter      — generous default for all /api routes (100 req / 15 min per IP)
- *   inferenceLimiter — stricter limit for ML inference routes (30 req / 15 min per IP)
+ *   apiLimiter      — generous default for all /api routes (1000 req / 15 min per IP)
+ *   inferenceLimiter — stricter limit for ML inference routes (120 req / 15 min per IP)
  */
 import rateLimit from "express-rate-limit";
 

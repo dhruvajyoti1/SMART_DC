@@ -143,9 +143,9 @@ function generateAnnualTimeSeries(metric) {
     const dailyHigh = +(metric.highBase + seasonalCoeff * metric.ampHigh + noiseHigh).toFixed(2);
     const dailyLow = +(metric.lowBase + seasonalCoeff * metric.ampLow + noiseLow).toFixed(2);
 
-    // Historical smoothed seasonal baseline
-    const histDailyHigh = +(metric.highBase + seasonalCoeff * (metric.ampHigh * 0.85) + 40).toFixed(2);
-    const histDailyLow = +(metric.lowBase + seasonalCoeff * (metric.ampLow * 0.85) - 20).toFixed(2);
+    // Historical smoothed seasonal baseline (scaled proportionally to each metric)
+    const histDailyHigh = +(metric.highBase * 1.01 + seasonalCoeff * (metric.ampHigh * 0.85)).toFixed(2);
+    const histDailyLow = +(metric.lowBase * 0.99 + seasonalCoeff * (metric.ampLow * 0.85)).toFixed(2);
 
     // Forecast projection for later period (e.g. Sep/Oct onwards)
     const isForecast = i > 300;
